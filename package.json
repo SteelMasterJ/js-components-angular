@@ -1,0 +1,36 @@
+{
+  "name": "js-components-angular-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "ng": "ng",
+    "dev": "ng serve playground",
+    "start": "ng serve playground",
+    "build": "node scripts/build-styles.mjs && ng build js-components-angular && node scripts/copy-package-files.mjs",
+    "build:playground": "ng build playground",
+    "test": "ng test js-components-angular --watch=false && ng test playground --watch=false",
+    "test:lib": "ng test js-components-angular --watch=false",
+    "test:playground": "ng test playground --watch=false",
+    "pack:check": "npm pack --dry-run ./dist/js-components-angular"
+  },
+  "dependencies": {
+    "@angular/common": "~21.2.27",
+    "@angular/compiler": "~21.2.27",
+    "@angular/core": "~21.2.27",
+    "@angular/forms": "~21.2.27",
+    "@angular/platform-browser": "~21.2.27",
+    "@angular/router": "~21.2.27",
+    "rxjs": "~7.8.2",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.2.32",
+    "@angular/cli": "^21.2.32",
+    "@angular/compiler-cli": "~21.2.27",
+    "@types/node": "^22.0.0",
+    "jsdom": "^26.1.0",
+    "ng-packagr": "^21.2.7",
+    "typescript": "~5.9.3",
+    "vitest": "~4.0.8"
+  }
+}

@@ -1,0 +1,17 @@
+# Dependencies & builds
+node_modules/
+dist/
+.angular/
+coverage/
+*.tgz
+
+# Generated library stylesheet bundle
+projects/js-components-angular/src/styles/style.css
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.local

@@ -34,6 +34,7 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       [size]="size()"
       [active]="active()"
       [child]="child()"
+      [itemRole]="itemRole()"
       [disabled]="disabled()"
       [block]="block()"
       [wrap]="wrap()"
@@ -45,6 +46,7 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       [theme]="theme()"
       [parseMarkdown]="parseMarkdown()"
       [dropRight]="resolvedDropRight()"
+      [dropAbove]="resolvedDropAbove()"
       [dropTabs]="dropTabs()"
       [dropTabSelected]="dropTabSelected()"
       [dropSize]="dropSize()"
@@ -85,6 +87,7 @@ export class JsPanelNavItem {
   readonly size = input<JsSize>("md");
   readonly active = input<boolean>(false);
   readonly child = input<boolean>(false);
+  readonly itemRole = input<string>("");
   readonly disabled = input<boolean>(false);
   readonly block = input<boolean>(false);
   readonly wrap = input<boolean>(false);
@@ -118,5 +121,10 @@ export class JsPanelNavItem {
     return Boolean(
       this.item().dropRight || this.dropRight() || pos === "br" || pos === "tr"
     );
+  });
+
+  protected readonly resolvedDropAbove = computed(() => {
+    const pos = this.item().dropPos || this.dropPos();
+    return pos === "tl" || pos === "tr";
   });
 }

@@ -55,50 +55,57 @@ import { JsTabs } from "../tabs/tabs.component";
       [class.js-drop--triggered]="hasTrigger()"
       (keydown)="onKeydown($event)"
     >
-      @if (hasTrigger()) {
-        <div #triggerWrapRef class="js-drop__trigger-wrap">
-          @if (slotMap()['trigger']; as triggerTpl) {
-            <ng-container
-              [ngTemplateOutlet]="triggerTpl"
-              [ngTemplateOutletContext]="{
-                open: isOpen(),
-                toggle: boundToggle,
-                panelId: panelId
-              }"
-            />
-          } @else {
-            <ng-content select="[js-trigger]">
-              <button
-                #triggerBtnRef
-                type="button"
-                class="js-drop__trigger"
-                [attr.aria-expanded]="isOpen() ? 'true' : 'false'"
-                aria-haspopup="true"
-                [attr.aria-controls]="panelId"
-                (click)="toggle()"
-              >
-                @if (triggerIcon()) {
-                  <js-icon [name]="triggerIcon()" />
-                }
+      <div
+        #triggerWrapRef
+        class="js-drop__trigger-wrap"
+        [hidden]="!hasTrigger()"
+      >
+        @if (slotMap()['trigger']; as triggerTpl) {
+          <ng-container
+            [ngTemplateOutlet]="triggerTpl"
+            [ngTemplateOutletContext]="{
+              open: isOpen(),
+              toggle: boundToggle,
+              panelId: panelId
+            }"
+          />
+        } @else {
+          <span #projectedTriggerRef class="js-slot-projected"><ng-content select="[js-trigger]" /></span>
+          @if (triggerLabel() || triggerIcon()) {
+            <button
+              #triggerBtnRef
+              type="button"
+              class="js-drop__trigger js-slot-fallback"
+              [attr.aria-label]="!triggerLabel() ? ariaLabel() : null"
+              [attr.aria-expanded]="isOpen() ? 'true' : 'false'"
+              aria-haspopup="true"
+              [attr.aria-controls]="isOpen() ? panelId : null"
+              (click)="toggle()"
+            >
+              @if (triggerIcon()) {
+                <js-icon [name]="triggerIcon()" />
+              }
+              @if (triggerLabel()) {
                 <span>{{ triggerLabel() }}</span>
-                <js-icon
-                  name="caret-down"
-                  class="js-drop__caret"
-                  [class.js-drop__caret--open]="isOpen()"
-                />
-              </button>
-            </ng-content>
+              }
+              <js-icon
+                name="caret-down"
+                class="js-drop__caret"
+                [class.js-drop__caret--open]="isOpen()"
+              />
+            </button>
           }
-        </div>
-      }
+        }
+      </div>
 
       @if (panelVisible()) {
         <div
           [id]="panelId"
           #panelRef
           [class]="panelClasses()"
+          [style.--js-drop-shift]="panelOffsetX() ? panelOffsetX() + 'px' : null"
           [attr.role]="hasTrigger() ? 'region' : null"
-          [attr.aria-label]="ariaLabel()"
+          [attr.aria-label]="hasTrigger() ? ariaLabel() : null"
         >
           @if (slotMap()['default']; as defaultTpl) {
             <ng-container
@@ -125,6 +132,7 @@ import { JsTabs } from "../tabs/tabs.component";
                   [items]="tab.items || []"
                   [parseMarkdown]="parseMarkdown()"
                   [menu]="true"
+                  [ariaLabel]="tab.label ? tab.label + ' menu' : ariaLabel()"
                   (itemSelect)="onListSelect($event)"
                 />
               </ng-template>
@@ -135,6 +143,7 @@ import { JsTabs } from "../tabs/tabs.component";
               [items]="items()"
               [parseMarkdown]="parseMarkdown()"
               [menu]="true"
+              [ariaLabel]="ariaLabel()"
               (itemSelect)="onListSelect($event)"
             />
           } @else {
@@ -209,6 +218,7 @@ import { JsTabs } from "../tabs/tabs.component";
       top: calc(100% + 0.35rem);
       left: 0;
       z-index: var(--js-z-dropdown);
+      transform: translateX(var(--js-drop-shift, 0px));
     }
 
     .js-drop__panel--above {
@@ -271,6 +281,8 @@ export class JsDrop {
   protected readonly activeTab = signal<number | string | null>(0);
   protected readonly panelOpenAbove = signal(false);
   protected readonly panelAlignRight = signal(false);
+  protected readonly panelOffsetX = signal(0);
+  private readonly hasProjectedTrigger = signal(false);
   private readonly internalOpen = signal(false);
 
   protected readonly boundToggle = () => this.toggle();
@@ -279,6 +291,7 @@ export class JsDrop {
 
   private readonly rootRef = viewChild<ElementRef<HTMLElement>>("rootRef");
   private readonly triggerWrapRef = viewChild<ElementRef<HTMLElement>>("triggerWrapRef");
+  private readonly projectedTriggerRef = viewChild<ElementRef<HTMLElement>>("projectedTriggerRef");
   private readonly triggerBtnRef = viewChild<ElementRef<HTMLButtonElement>>("triggerBtnRef");
   private readonly panelRef = viewChild<ElementRef<HTMLElement>>("panelRef");
   private readonly slots = contentChildren(JsSlotDirective);
@@ -290,7 +303,12 @@ export class JsDrop {
 
   protected readonly slotMap = computed(() => buildSlotMap(this.slots()));
   protected readonly hasTrigger = computed(() =>
-    Boolean(this.triggerLabel() || this.slotMap()["trigger"])
+    Boolean(
+      this.triggerLabel() ||
+        this.triggerIcon() ||
+        this.slotMap()["trigger"] ||
+        this.hasProjectedTrigger()
+    )
   );
   protected readonly isControlled = computed(() => this.open() !== undefined);
   protected readonly isOpen = computed(() =>
@@ -331,6 +349,13 @@ export class JsDrop {
     });
 
     effect(() => {
+      const projected = this.projectedTriggerRef()?.nativeElement;
+      if (projected) {
+        this.hasProjectedTrigger.set(projected.childNodes.length > 0);
+      }
+    });
+
+    effect(() => {
       const open = this.isOpen();
       const triggered = this.hasTrigger();
       if (triggered && open) {
@@ -339,6 +364,7 @@ export class JsDrop {
       } else {
         this.removeListeners();
         this.panelOpenAbove.set(false);
+        this.panelOffsetX.set(0);
       }
     });
 
@@ -354,20 +380,36 @@ export class JsDrop {
     });
   }
 
-  openPanel(): void {
+  openPanel(focusTarget: "none" | "first" | "last" = "none"): void {
     if (this.isOpen()) return;
     this.panelOpenAbove.set(false);
     this.panelAlignRight.set(this.right());
+    this.panelOffsetX.set(0);
     this.internalOpen.set(true);
     if (this.isControlled()) {
       this.open.set(true);
     }
     this.opened.emit();
+    if (focusTarget !== "none") {
+      queueMicrotask(() => {
+        const panel = this.panelRef()?.nativeElement;
+        if (!panel) return;
+        const menuItems = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            '[role="menuitem"]:not([disabled]):not([aria-disabled="true"])'
+          )
+        );
+        if (!menuItems.length) return;
+        const target = focusTarget === "first" ? menuItems[0] : menuItems[menuItems.length - 1];
+        target?.focus();
+      });
+    }
   }
 
   close({ restoreFocus = false }: { restoreFocus?: boolean } = {}): void {
     if (!this.isOpen()) return;
     this.internalOpen.set(false);
+    this.panelOffsetX.set(0);
     if (this.isControlled()) {
       this.open.set(false);
     }
@@ -394,13 +436,14 @@ export class JsDrop {
 
   private updatePlacement(): void {
     if (!this.hasTrigger() || !this.isOpen()) return;
-    const { openAbove, alignRight } = computeDropdownPlacement(
+    const { openAbove, alignRight, offsetX } = computeDropdownPlacement(
       this.triggerWrapRef()?.nativeElement,
       this.panelRef()?.nativeElement,
       { preferRight: this.right() }
     );
     this.panelOpenAbove.set(openAbove);
     this.panelAlignRight.set(alignRight);
+    this.panelOffsetX.set(offsetX);
   }
 
   private addListeners(): void {
@@ -432,9 +475,21 @@ export class JsDrop {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape" && this.hasTrigger() && this.isOpen()) {
+    if (!this.hasTrigger()) return;
+
+    if (event.key === "Escape" && this.isOpen()) {
       event.stopPropagation();
       this.close({ restoreFocus: true });
+      return;
+    }
+
+    if (!this.isOpen() && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      const triggerWrap = this.triggerWrapRef()?.nativeElement;
+      if (triggerWrap && this.doc.activeElement && triggerWrap.contains(this.doc.activeElement)) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.openPanel(event.key === "ArrowDown" ? "first" : "last");
+      }
     }
   }
 
@@ -443,7 +498,11 @@ export class JsDrop {
     const hasSubItems =
       Array.isArray(payload.item?.items) && payload.item.items.length > 0;
     if (this.hasTrigger() && this.closeOnSelect() && !hasSubItems) {
-      this.close();
+      const panel = this.panelRef()?.nativeElement;
+      const focusInside = Boolean(
+        panel && this.doc.activeElement && panel.contains(this.doc.activeElement)
+      );
+      this.close({ restoreFocus: focusInside });
     }
   }
 }

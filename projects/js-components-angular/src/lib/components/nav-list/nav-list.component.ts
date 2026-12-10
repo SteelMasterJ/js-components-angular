@@ -33,11 +33,15 @@ import { JsNavItem } from "../nav-item/nav-item.component";
         [class.js-nav-list__items--scroll]="shouldScroll()"
         [attr.role]="isMenuRole() ? 'menu' : null"
         [attr.aria-label]="ariaLabel() || null"
+        (keydown)="onMenuKeydown($event)"
       >
-        @for (subItem of items(); track subItem.id != null ? subItem.id : $index; let i = $index) {
+        @for (subItem of normalizedItems(); track subItem.id != null ? subItem.id : $index; let i = $index) {
           <li [attr.role]="itemRole(subItem) ?? null" class="js-nav-list__entry">
             @if (subItem.header) {
-              <div class="js-nav-list__header">
+              <div
+                class="js-nav-list__header"
+                [attr.role]="isMenuRole() ? 'presentation' : null"
+              >
                 <js-markdown
                   [parse]="shouldParseHeader(subItem)"
                   [val]="subItem.label || ''"
@@ -79,7 +83,7 @@ import { JsNavItem } from "../nav-item/nav-item.component";
                 [dropSize]="subItem.dropSize || dropSize() || 'auto'"
                 [dropTheme]="theme()"
                 [parseMarkdown]="subItem.parseMarkdown || parseMarkdown()"
-                [item]="normalizeItem(subItem)"
+                [item]="subItem"
                 [theme]="subItem.theme || (theme() === 'dark' ? 'light-text' : 'dark-text')"
                 (itemClick)="onSelect($event)"
               />
@@ -185,9 +189,16 @@ export class JsNavList {
   protected readonly slotMap = computed(() => buildSlotMap(this.slots()));
 
   protected readonly hasNonMenuWidgets = computed(() =>
-    this.items().some((item) =>
-      Boolean((item.split && Array.isArray(item.items)) || item.component)
+    Boolean(
+      this.slotMap()["item"] ||
+        this.items().some((item) =>
+          Boolean((item.split && Array.isArray(item.items)) || item.component)
+        )
     )
+  );
+
+  protected readonly normalizedItems = computed<JsNavItemData[]>(() =>
+    this.items().map((subItem) => this.normalizeItem(subItem))
   );
 
   protected readonly isMenuRole = computed(() =>
@@ -228,6 +239,39 @@ export class JsNavList {
       return { ...subItem, actionIcon: "caret-right" };
     }
     return subItem;
+  }
+
+  protected onMenuKeydown(event: KeyboardEvent): void {
+    if (!this.isMenuRole()) return;
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const ul = event.currentTarget as HTMLElement | null;
+    if (!ul) return;
+    const menuItems = Array.from(
+      ul.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled]):not([aria-disabled="true"])'
+      )
+    );
+    if (!menuItems.length) return;
+
+    event.preventDefault();
+    const activeEl = ul.ownerDocument?.activeElement as HTMLElement | null;
+    const currentIndex = activeEl ? menuItems.indexOf(activeEl) : -1;
+    let nextIndex = 0;
+
+    if (event.key === "ArrowDown") {
+      nextIndex = currentIndex >= 0 ? (currentIndex + 1) % menuItems.length : 0;
+    } else if (event.key === "ArrowUp") {
+      nextIndex =
+        currentIndex >= 0
+          ? (currentIndex - 1 + menuItems.length) % menuItems.length
+          : menuItems.length - 1;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = menuItems.length - 1;
+    }
+
+    menuItems[nextIndex]?.focus();
   }
 
   protected onSelect(payload: JsNavItemClickEvent): void {

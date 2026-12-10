@@ -41,7 +41,10 @@ import { JsMarkdown } from "../markdown/markdown.component";
       [attr.aria-label]="scroll() ? (caption() || ariaLabel()) : null"
       [attr.tabindex]="scroll() ? 0 : null"
     >
-      <table class="js-table__el">
+      <table
+        class="js-table__el"
+        [attr.aria-label]="!caption() ? (ariaLabel() || null) : null"
+      >
         @if (caption()) {
           <caption class="js-table__caption">{{ caption() }}</caption>
         }
@@ -193,7 +196,7 @@ import { JsMarkdown } from "../markdown/markdown.component";
                 @for (cell of row; track $index; let j = $index) {
                   @let c = norm(cell);
                   <th
-                    scope="col"
+                    [attr.scope]="c.span && c.span > 1 ? 'colgroup' : 'col'"
                     [style.width]="colWidths()[j] || null"
                     [class.js-table__sticky-left]="leftColSticky() && j === 0"
                     [class.js-table__sticky-right]="rightColSticky() && j === row.length - 1"
@@ -218,7 +221,7 @@ import { JsMarkdown } from "../markdown/markdown.component";
                 @let c = norm(cell);
                 @if (j < headerColCount()) {
                   <th
-                    scope="row"
+                    [attr.scope]="c.rowspan && c.rowspan > 1 ? 'rowgroup' : 'row'"
                     [class.js-table__sticky-left]="leftColSticky() && j === 0"
                     [class.js-table__sticky-right]="rightColSticky() && j === row.length - 1"
                     [attr.colspan]="c.span || null"
@@ -366,6 +369,14 @@ import { JsMarkdown } from "../markdown/markdown.component";
       box-shadow: -2px 0 4px -2px rgba(0, 0, 0, 0.12);
     }
 
+    @media (max-width: 480px) {
+      .js-table__sticky-left,
+      .js-table__sticky-right {
+        position: static;
+        box-shadow: none;
+      }
+    }
+
     /* Cells */
     .js-table__cell {
       display: flex;
@@ -413,6 +424,7 @@ import { JsMarkdown } from "../markdown/markdown.component";
     }
 
     .js-table__cell--interactive {
+      min-height: var(--js-touch-min);
       border: 0;
       background: transparent;
       font-family: inherit;
@@ -500,7 +512,7 @@ import { JsMarkdown } from "../markdown/markdown.component";
     }
 
     .js-table--dark .js-table__el thead th {
-      background-color: #1c1f23;
+      background-color: var(--js-color-surface-dark-alt);
       color: var(--js-color-text-inverse-muted);
       border-bottom-color: var(--js-color-divider-dark);
     }

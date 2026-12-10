@@ -167,6 +167,15 @@
   border-bottom-left-radius: 0;
 }
 
+@media (max-width: 480px) {
+  .js-btn-split:not(.js-btn-split--spaced)
+    > .js-btn-split__item
+    > .js-nav-item
+    > .js-nav-item__trigger {
+    border-radius: var(--js-radius-pill);
+  }
+}
+
 .js-btn-split--grow-all
   > .js-btn-split__item
   > .js-nav-item

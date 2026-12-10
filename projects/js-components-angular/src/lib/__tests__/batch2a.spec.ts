@@ -198,13 +198,13 @@ describe("Batch 2A: NavItem/* Subcomponents", () => {
     expect(fixture.nativeElement.querySelector("em")?.textContent).toBe("World");
   });
 
-  it("renders JsNavItemNotify without static role=alert and pluralizes aria-label", () => {
+  it("renders JsNavItemNotify without static role=alert and provides sr-only pluralized label", () => {
     const fixture = TestBed.createComponent(JsNavItemNotify);
     fixture.componentRef.setInput("item", { notifyCount: 3, notifyUnits: "alert" });
     fixture.detectChanges();
     const badge = fixture.nativeElement.querySelector(".js-nav-item-notify");
     expect(badge.getAttribute("role")).toBeNull();
-    expect(badge.getAttribute("aria-label")).toBe("3 alerts");
+    expect(badge.querySelector(".js-sr-only")?.textContent?.trim()).toBe("3 alerts");
     expect(badge.classList.contains("js-nav-item-notify--count-only")).toBe(true);
   });
 
@@ -212,7 +212,7 @@ describe("Batch 2A: NavItem/* Subcomponents", () => {
     const fixture = TestBed.createComponent(JsNavItemTags);
     fixture.componentRef.setInput("item", { tags: ["Alpha", "Beta"] });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll("ul li .js-tag").length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('span[role="group"] .js-tag').length).toBe(2);
 
     fixture.componentRef.setInput("item", { tags: "bl[New] gn[Live]" });
     fixture.detectChanges();

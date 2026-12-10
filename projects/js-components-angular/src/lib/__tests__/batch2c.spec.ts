@@ -64,7 +64,7 @@ describe("Batch 2C: JsPanel & JsPanelNav", () => {
     fixture.detectChanges();
 
     const hostEl = fixture.nativeElement.querySelector("js-panel") as HTMLElement;
-    expect(hostEl.style.gridColumn).toBe("span 2");
+    expect(hostEl.style.getPropertyValue("--js-panel-span")).toBe("span 2");
 
     const article = fixture.nativeElement.querySelector("article.js-panel");
     expect(article).toBeTruthy();
@@ -100,7 +100,7 @@ describe("Batch 2C: JsPanel & JsPanelNav", () => {
     fixture.detectChanges();
 
     const output = fixture.nativeElement.querySelector("output.js-panel-nav__search-count");
-    expect(output?.textContent?.trim()).toBe("1");
+    expect(output?.textContent?.trim()).toBe("1 items found");
     expect(fixture.nativeElement.querySelectorAll(".js-panel-nav__items js-nav-item").length).toBe(1);
   });
 

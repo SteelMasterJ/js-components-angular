@@ -53,10 +53,9 @@ const FOCUSABLE_SELECTOR = [
             [class]="'js-modal js-modal--' + size()"
             role="dialog"
             aria-modal="true"
-            [attr.aria-labelledby]="hasHeader() ? titleId : null"
-            [attr.aria-label]="!hasHeader() ? ariaLabel() : null"
+            [attr.aria-labelledby]="hasTitle() ? titleId : null"
+            [attr.aria-label]="!hasTitle() ? ariaLabel() : null"
             tabindex="-1"
-            (keydown)="onKeydown($event)"
           >
             @if (hasHeader()) {
               <header class="js-modal__header">
@@ -151,15 +150,17 @@ const FOCUSABLE_SELECTOR = [
       position: fixed;
       inset: 0;
       z-index: var(--js-z-modal);
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: var(--js-space-4);
-      background-color: rgba(15, 23, 42, 0.55);
+      background-color: var(--js-color-backdrop);
       overflow-y: auto;
     }
 
     .js-modal {
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
       width: min(100%, 34rem);
@@ -314,12 +315,17 @@ export class JsModal {
 
   private wasOpen = false;
   private previouslyFocused: Element | null = null;
-  private originalBodyOverflow = "";
   private scrollLocked = false;
+  private keydownAttached = false;
+  private readonly onDocumentKeydownBound = (event: KeyboardEvent) =>
+    this.onKeydown(event);
 
   protected readonly slotMap = computed(() => buildSlotMap(this.slots()));
+  protected readonly hasTitle = computed(() =>
+    Boolean(this.title() || this.slotMap()["header"])
+  );
   protected readonly hasHeader = computed(() =>
-    Boolean(this.title() || this.slotMap()["header"] || !this.hideClose())
+    Boolean(this.hasTitle() || !this.hideClose())
   );
 
   constructor() {
@@ -335,7 +341,13 @@ export class JsModal {
     });
 
     this.destroyRef.onDestroy(() => {
-      this.unlockScroll();
+      if (this.wasOpen) {
+        this.wasOpen = false;
+        this.onCloseCleanup();
+      } else {
+        this.detachKeydownListener();
+        this.unlockScroll();
+      }
     });
   }
 
@@ -351,17 +363,33 @@ export class JsModal {
     }
   }
 
+  private attachKeydownListener(): void {
+    if (!isPlatformBrowser(this.platformId) || this.keydownAttached) return;
+    this.doc.addEventListener("keydown", this.onDocumentKeydownBound);
+    this.keydownAttached = true;
+  }
+
+  private detachKeydownListener(): void {
+    if (!isPlatformBrowser(this.platformId) || !this.keydownAttached) return;
+    this.doc.removeEventListener("keydown", this.onDocumentKeydownBound);
+    this.keydownAttached = false;
+  }
+
   private onOpen(): void {
     if (!isPlatformBrowser(this.platformId)) return;
     this.previouslyFocused = this.doc.activeElement;
     this.lockScroll();
+    this.attachKeydownListener();
     this.opened.emit();
     queueMicrotask(() => {
-      this.focusInitialElement();
+      if (this.open()) {
+        this.focusInitialElement();
+      }
     });
   }
 
   private onCloseCleanup(): void {
+    this.detachKeydownListener();
     this.unlockScroll();
     if (
       this.previouslyFocused &&
@@ -375,21 +403,50 @@ export class JsModal {
 
   private lockScroll(): void {
     if (!isPlatformBrowser(this.platformId) || this.scrollLocked) return;
-    this.originalBodyOverflow = this.doc.body.style.overflow;
-    this.doc.body.style.overflow = "hidden";
+    const count = Number(this.doc.body.dataset["jsScrollLocks"] || "0");
+    if (count === 0) {
+      this.doc.body.dataset["jsOriginalOverflow"] = this.doc.body.style.overflow;
+      this.doc.body.style.overflow = "hidden";
+    }
+    this.doc.body.dataset["jsScrollLocks"] = String(count + 1);
     this.scrollLocked = true;
   }
 
   private unlockScroll(): void {
     if (!isPlatformBrowser(this.platformId) || !this.scrollLocked) return;
-    this.doc.body.style.overflow = this.originalBodyOverflow || "";
+    const count = Math.max(
+      0,
+      Number(this.doc.body.dataset["jsScrollLocks"] || "1") - 1
+    );
+    if (count === 0) {
+      const original = this.doc.body.dataset["jsOriginalOverflow"] || "";
+      this.doc.body.style.overflow = original;
+      delete this.doc.body.dataset["jsScrollLocks"];
+      delete this.doc.body.dataset["jsOriginalOverflow"];
+    } else {
+      this.doc.body.dataset["jsScrollLocks"] = String(count);
+    }
     this.scrollLocked = false;
+  }
+
+  private isElementVisible(el: HTMLElement): boolean {
+    if (el.hidden || el.closest("[hidden]")) return false;
+    if (el.getAttribute("aria-hidden") === "true") return false;
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") {
+        return false;
+      }
+    }
+    return true;
   }
 
   private getFocusableElements(): HTMLElement[] {
     const dialog = this.dialogRef()?.nativeElement;
     if (!dialog) return [];
-    return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (el) => this.isElementVisible(el)
+    );
   }
 
   private focusInitialElement(): void {
@@ -402,6 +459,7 @@ export class JsModal {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    if (!this.open()) return;
     if (event.key === "Escape" && this.closeOnEsc()) {
       event.stopPropagation();
       this.close();
@@ -409,18 +467,24 @@ export class JsModal {
     }
 
     if (event.key === "Tab") {
+      const dialog = this.dialogRef()?.nativeElement;
       const focusable = this.getFocusableElements();
       if (focusable.length === 0) {
         event.preventDefault();
+        dialog?.focus();
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      const active = this.doc.activeElement;
+      const insideDialog = Boolean(dialog && active && dialog.contains(active));
 
-      if (event.shiftKey && this.doc.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && this.doc.activeElement === last) {
+      if (event.shiftKey) {
+        if (!insideDialog || active === first || active === dialog) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!insideDialog || active === last) {
         event.preventDefault();
         first.focus();
       }

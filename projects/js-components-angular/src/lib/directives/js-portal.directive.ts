@@ -64,8 +64,13 @@ export class JsPortalDirective {
 
   private resolveTarget(target: string | HTMLElement): HTMLElement | null {
     if (typeof target === "string") {
-      if (target === "body") return this.doc.body;
-      return this.doc.querySelector<HTMLElement>(target) ?? this.doc.body;
+      const trimmed = target.trim();
+      if (!trimmed || trimmed === "body") return this.doc.body;
+      try {
+        return this.doc.querySelector<HTMLElement>(trimmed) ?? this.doc.body;
+      } catch {
+        return this.doc.body;
+      }
     }
     return target ?? this.doc.body;
   }

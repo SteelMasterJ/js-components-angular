@@ -34,6 +34,7 @@ import {
   resolveLinkTag,
   resolveRouterHref,
 } from "../../utils/router";
+import { isSafeUrl } from "../../utils/sanitize";
 import { createUid } from "../../utils/uid";
 import { JsMarkdown } from "../markdown/markdown.component";
 import { JsTabs } from "../tabs/tabs.component";
@@ -158,7 +159,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
           [class]="triggerClasses()"
           [attr.data-test-id]="item().dataTestId || null"
           [attr.data-tip]="item().tip || null"
-          [attr.title]="item().tip || null"
+          [attr.aria-label]="resolvedAriaLabel()"
           [attr.aria-disabled]="isDisabled() ? 'true' : null"
           [attr.tabindex]="isDisabled() ? -1 : null"
           [attr.href]="resolvedHref() ?? null"
@@ -177,7 +178,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
           [class]="triggerClasses()"
           [attr.data-test-id]="item().dataTestId || null"
           [attr.data-tip]="item().tip || null"
-          [attr.title]="item().tip || null"
+          [attr.aria-label]="resolvedAriaLabel()"
           [attr.type]="resolvedButtonType()"
           [disabled]="isDisabled()"
           [attr.role]="itemRole() || null"
@@ -193,7 +194,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
                   : 'false'
                 : null
           "
-          [attr.aria-controls]="hasDropdown() ? dropdownId : (item().ariaControls || null)"
+          [attr.aria-controls]="hasDropdown() && dropdownOpen() ? dropdownId : (item().ariaControls || null)"
           (click)="onTriggerClick($event)"
         >
           <ng-container [ngTemplateOutlet]="triggerContent" />
@@ -205,6 +206,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
           [id]="dropdownId"
           #dropRef
           [class]="dropClasses()"
+          [style.--js-drop-shift]="dropOffsetX() ? dropOffsetX() + 'px' : null"
           [attr.role]="isDropTabs() ? 'region' : null"
           [attr.aria-label]="isDropTabs() ? (item().label ? item().label + ' menu' : 'Submenu') : null"
         >
@@ -239,7 +241,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
                           class="js-nav-item__menu-entry"
                         >
                           @if (sub.header) {
-                            <span class="js-nav-item__menu-header">
+                            <span class="js-nav-item__menu-header" role="presentation">
                               <js-markdown
                                 [parse]="!!(item().parseMarkdown || parseMarkdown())"
                                 [val]="sub.label || ''"
@@ -249,7 +251,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
                             <hr class="js-nav-item__menu-divider" />
                           } @else {
                             <js-nav-item
-                              [item]="childItemProps(sub)"
+                              [item]="sub"
                               itemRole="menuitem"
                               [child]="true"
                               [block]="true"
@@ -272,13 +274,13 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
                   role="menu"
                   [attr.aria-label]="item().label ? item().label + ' menu' : 'Submenu'"
                 >
-                  @for (sub of item().items || []; track sub.id != null ? sub.id : $index) {
+                  @for (sub of normalizedChildItems(); track sub.id != null ? sub.id : $index) {
                     <li
                       [attr.role]="sub.header ? 'presentation' : 'none'"
                       class="js-nav-item__menu-entry"
                     >
                       @if (sub.header) {
-                        <span class="js-nav-item__menu-header">
+                        <span class="js-nav-item__menu-header" role="presentation">
                           <js-markdown
                             [parse]="!!(item().parseMarkdown || parseMarkdown())"
                             [val]="sub.label || ''"
@@ -288,7 +290,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
                         <hr class="js-nav-item__menu-divider" />
                       } @else {
                         <js-nav-item
-                          [item]="childItemProps(sub)"
+                          [item]="sub"
                           itemRole="menuitem"
                           [child]="true"
                           [block]="true"
@@ -480,6 +482,13 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
       gap: 0.45em;
     }
 
+    @media (pointer: coarse) {
+      .js-nav-item--xs .js-nav-item__trigger,
+      .js-nav-item--sm .js-nav-item__trigger {
+        min-height: var(--js-touch-min);
+      }
+    }
+
     .js-nav-item--lg .js-nav-item__trigger {
       font-size: var(--js-font-size-lg);
       padding: 0.6em 1em;
@@ -498,7 +507,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     /* Shape Variants */
     .js-nav-item--inset .js-nav-item__trigger {
-      box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.12);
+      box-shadow: inset 0 0 0 3px var(--js-color-divider);
     }
 
     .js-nav-item--circle .js-nav-item__trigger {
@@ -544,7 +553,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
     .js-nav-item--thumb .js-nav-item__labels {
       width: 100%;
       padding: var(--js-space-2);
-      background-color: rgba(255, 255, 255, 0.9);
+      background-color: color-mix(in srgb, var(--js-color-surface) 90%, transparent);
       color: var(--js-color-text);
       box-sizing: border-box;
     }
@@ -591,7 +600,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     .js-nav-item--light-text .js-nav-item__trigger:hover,
     .js-nav-item--light-text .js-nav-item__trigger--active {
-      background-color: rgba(255, 255, 255, 0.16);
+      background-color: var(--js-color-hover-overlay-inverse);
     }
 
     .js-nav-item--dark .js-nav-item__trigger {
@@ -621,7 +630,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     .js-nav-item--lightblue .js-nav-item__trigger:hover,
     .js-nav-item--lightblue .js-nav-item__trigger--active {
-      background-color: #cfe8f3;
+      background-color: var(--js-color-primary-soft-hover);
     }
 
     .js-nav-item--blue .js-nav-item__trigger {
@@ -651,7 +660,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     .js-nav-item--darkblue .js-nav-item__trigger:hover,
     .js-nav-item--darkblue .js-nav-item__trigger--active {
-      background-color: #0e3b4e;
+      background-color: var(--js-color-primary-dark);
     }
 
     .js-nav-item--darkblue-text .js-nav-item__trigger {
@@ -681,7 +690,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     .js-nav-item--green-text .js-nav-item__trigger:hover,
     .js-nav-item--green-text .js-nav-item__trigger--active {
-      background-color: rgba(30, 126, 52, 0.12);
+      background-color: color-mix(in srgb, var(--js-color-success) 12%, transparent);
     }
 
     .js-nav-item--orange .js-nav-item__trigger {
@@ -701,17 +710,17 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     .js-nav-item--orange-text .js-nav-item__trigger:hover,
     .js-nav-item--orange-text .js-nav-item__trigger--active {
-      background-color: rgba(184, 86, 0, 0.12);
+      background-color: color-mix(in srgb, var(--js-color-orange) 12%, transparent);
     }
 
     .js-nav-item--lightorange .js-nav-item__trigger {
-      background-color: #fff2e6;
+      background-color: var(--js-color-orange-soft);
       color: var(--js-color-orange-hover);
     }
 
     .js-nav-item--lightorange .js-nav-item__trigger:hover,
     .js-nav-item--lightorange .js-nav-item__trigger--active {
-      background-color: #ffe0c4;
+      background-color: var(--js-color-orange-soft-hover);
     }
 
     .js-nav-item--purple .js-nav-item__trigger {
@@ -731,7 +740,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 
     .js-nav-item--purple-text .js-nav-item__trigger:hover,
     .js-nav-item--purple-text .js-nav-item__trigger--active {
-      background-color: rgba(123, 56, 150, 0.12);
+      background-color: color-mix(in srgb, var(--js-color-purple) 12%, transparent);
     }
 
     .js-nav-item--heading .js-nav-item__trigger,
@@ -755,11 +764,11 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
     }
 
     .js-nav-item--headingdark .js-nav-item__trigger:hover {
-      background-color: rgba(255, 255, 255, 0.14);
+      background-color: var(--js-color-hover-overlay-inverse);
     }
 
     .js-nav-item--light-xray .js-nav-item__trigger {
-      background-color: rgba(255, 255, 255, 0.85);
+      background-color: color-mix(in srgb, var(--js-color-surface) 85%, transparent);
       color: var(--js-color-text);
       backdrop-filter: blur(4px);
     }
@@ -770,14 +779,14 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
     }
 
     .js-nav-item--dark-xray .js-nav-item__trigger {
-      background-color: rgba(15, 23, 42, 0.55);
+      background-color: var(--js-color-backdrop);
       color: var(--js-color-text-inverse);
       backdrop-filter: blur(4px);
     }
 
     .js-nav-item--dark-xray .js-nav-item__trigger:hover,
     .js-nav-item--dark-xray .js-nav-item__trigger--active {
-      background-color: rgba(15, 23, 42, 0.78);
+      background-color: color-mix(in srgb, var(--js-color-surface-dark) 88%, transparent);
     }
 
     /* Dropdown menu */
@@ -792,6 +801,7 @@ const VALID_BUTTON_TYPES = new Set(["button", "submit", "reset"]);
       border-radius: var(--js-radius-md);
       box-shadow: var(--js-shadow-md);
       text-align: left;
+      transform: translateX(var(--js-drop-shift, 0px));
     }
 
     .js-nav-item__drop--scrollable {
@@ -911,6 +921,7 @@ export class JsNavItem {
   readonly theme = input<JsNavItemTheme>("light");
   readonly parseMarkdown = input<JsParseMarkdown>("");
   readonly dropRight = input<boolean>(false);
+  readonly dropAbove = input<boolean>(false);
   readonly dropTabs = input<boolean>(false);
   readonly dropTabSelected = input<number>(0);
   readonly dropSize = input<JsDropSize>("auto");
@@ -927,6 +938,7 @@ export class JsNavItem {
   protected readonly dropdownOpen = signal(false);
   protected readonly dropOpenAbove = signal(false);
   protected readonly dropAlignRight = signal(false);
+  protected readonly dropOffsetX = signal(0);
   protected readonly activeDropTab = signal<number | string | null>(0);
 
   protected readonly boundClose = (opts?: { restoreFocus?: boolean }) =>
@@ -969,7 +981,9 @@ export class JsNavItem {
   );
   protected readonly hasDropdown = computed(() => {
     const items = this.item().items;
-    return Boolean(Array.isArray(items) && items.length > 0);
+    return Boolean(
+      (Array.isArray(items) && items.length > 0) || this.slotMap()["dropdown"]
+    );
   });
   protected readonly hasNestedDropdowns = computed(() => {
     if (!this.hasDropdown()) return false;
@@ -980,8 +994,16 @@ export class JsNavItem {
   protected readonly isDropTabs = computed(() =>
     Boolean(this.item().dropTabs || this.dropTabs())
   );
-  protected readonly dropTabItems = computed(
-    () => (this.item().items || []) as unknown as JsTabItem[]
+  protected readonly normalizedChildItems = computed<JsNavItemData[]>(() =>
+    (this.item().items || []).map((sub) => this.childItemProps(sub))
+  );
+  protected readonly dropTabItems = computed(() =>
+    (this.item().items || []).map((tab) => ({
+      ...tab,
+      items: Array.isArray(tab.items)
+        ? tab.items.map((sub) => this.childItemProps(sub))
+        : [],
+    })) as unknown as JsTabItem[]
   );
   protected readonly resolvedDropSize = computed(
     () => this.item().dropSize || this.dropSize() || "auto"
@@ -989,10 +1011,27 @@ export class JsNavItem {
   protected readonly resolvedDropTheme = computed(
     () => this.item().dropTheme || this.dropTheme() || "dark"
   );
-  protected readonly isExternal = computed(() => Boolean(this.item().linkExt));
-  protected readonly externalHref = computed(() => this.item().linkExt || "");
-  protected readonly resolvedTo = computed(
-    () => this.item().link || this.item().route || null
+  protected readonly externalHref = computed(() => {
+    const raw = this.item().linkExt || "";
+    return raw && isSafeUrl(raw) ? raw : "";
+  });
+  protected readonly isExternal = computed(() => Boolean(this.externalHref()));
+  protected readonly resolvedTo = computed(() => {
+    const raw = this.item().link || this.item().route || null;
+    if (typeof raw === "string" && !isSafeUrl(raw)) return null;
+    return raw;
+  });
+
+  protected readonly resolvedAriaLabel = computed(() => {
+    const it = this.item();
+    if (it.ariaLabel) return it.ariaLabel;
+    if (!it.label && it.tip) return it.tip;
+    if (!it.label && it.kabob) return "More actions";
+    return null;
+  });
+
+  private readonly initialDropTab = computed(
+    () => this.item().dropTabSelected ?? this.dropTabSelected() ?? 0
   );
 
   protected readonly resolvedTag = computed(() =>
@@ -1100,8 +1139,7 @@ export class JsNavItem {
 
   constructor() {
     effect(() => {
-      const initialTab = this.item().dropTabSelected ?? this.dropTabSelected() ?? 0;
-      this.activeDropTab.set(initialTab);
+      this.activeDropTab.set(this.initialDropTab());
     });
 
     effect(() => {
@@ -1119,14 +1157,7 @@ export class JsNavItem {
       }
     });
 
-    if (isPlatformBrowser(this.platformId)) {
-      this.doc.addEventListener("click", this.onDocumentClickBound);
-    }
-
     this.destroyRef.onDestroy(() => {
-      if (isPlatformBrowser(this.platformId)) {
-        this.doc.removeEventListener("click", this.onDocumentClickBound);
-      }
       this.removePositionListeners();
     });
   }
@@ -1142,15 +1173,21 @@ export class JsNavItem {
     if (!this.dropdownOpen()) return;
     const triggerEl = this.triggerRef()?.nativeElement;
     const dropEl = this.dropRef()?.nativeElement;
-    const { openAbove, alignRight } = computeDropdownPlacement(triggerEl, dropEl, {
-      preferRight: Boolean(this.item().dropRight || this.dropRight()),
-    });
-    this.dropOpenAbove.set(openAbove);
+    const { openAbove, alignRight, offsetX } = computeDropdownPlacement(
+      triggerEl,
+      dropEl,
+      {
+        preferRight: Boolean(this.item().dropRight || this.dropRight()),
+      }
+    );
+    this.dropOpenAbove.set(this.dropAbove() || openAbove);
     this.dropAlignRight.set(alignRight);
+    this.dropOffsetX.set(offsetX);
   }
 
   private addPositionListeners(): void {
     if (!isPlatformBrowser(this.platformId) || this.positionListenersAttached) return;
+    this.doc.addEventListener("click", this.onDocumentClickBound);
     window.addEventListener("resize", this.updatePlacementBound, { passive: true });
     window.addEventListener("scroll", this.updatePlacementBound, {
       passive: true,
@@ -1161,6 +1198,7 @@ export class JsNavItem {
 
   private removePositionListeners(): void {
     if (!isPlatformBrowser(this.platformId) || !this.positionListenersAttached) return;
+    this.doc.removeEventListener("click", this.onDocumentClickBound);
     window.removeEventListener("resize", this.updatePlacementBound);
     window.removeEventListener("scroll", this.updatePlacementBound, {
       capture: true,
@@ -1168,20 +1206,27 @@ export class JsNavItem {
     this.positionListenersAttached = false;
   }
 
-  openDropdown(): void {
+  openDropdown(focusTarget: "none" | "first" | "last" = "none"): void {
     if (!this.hasDropdown() || this.isDisabled()) return;
-    this.dropOpenAbove.set(false);
+    this.dropOpenAbove.set(this.dropAbove());
     this.dropAlignRight.set(Boolean(this.item().dropRight || this.dropRight()));
+    this.dropOffsetX.set(0);
     this.dropdownOpen.set(true);
     this.dropdownToggle.emit(true);
     this.addPositionListeners();
-    queueMicrotask(() => this.updateDropdownPlacement());
+    queueMicrotask(() => {
+      this.updateDropdownPlacement();
+      if (focusTarget !== "none") {
+        this.focusMenuItem(focusTarget);
+      }
+    });
   }
 
   closeDropdown({ restoreFocus = false }: { restoreFocus?: boolean } = {}): void {
     if (!this.dropdownOpen()) return;
     this.dropdownOpen.set(false);
     this.dropOpenAbove.set(false);
+    this.dropOffsetX.set(0);
     this.removePositionListeners();
     this.dropdownToggle.emit(false);
     if (restoreFocus) {
@@ -1190,6 +1235,23 @@ export class JsNavItem {
         el.focus();
       }
     }
+  }
+
+  private getMenuItems(): HTMLElement[] {
+    const drop = this.dropRef()?.nativeElement;
+    if (!drop) return [];
+    return Array.from(
+      drop.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled]):not([aria-disabled="true"])'
+      )
+    );
+  }
+
+  private focusMenuItem(position: "first" | "last"): void {
+    const items = this.getMenuItems();
+    if (!items.length) return;
+    const target = position === "first" ? items[0] : items[items.length - 1];
+    target?.focus();
   }
 
   toggleDropdown(): void {
@@ -1228,7 +1290,11 @@ export class JsNavItem {
   protected onChildClick(payload: JsNavItemClickEvent): void {
     const subItem = payload.item;
     if (!subItem || !subItem.items || !subItem.items.length) {
-      this.closeDropdown();
+      const drop = this.dropRef()?.nativeElement;
+      const focusInside = Boolean(
+        drop && this.doc.activeElement && drop.contains(this.doc.activeElement)
+      );
+      this.closeDropdown({ restoreFocus: focusInside });
     }
   }
 
@@ -1241,9 +1307,43 @@ export class JsNavItem {
   }
 
   protected onRootKeydown(event: KeyboardEvent): void {
+    if (!this.hasDropdown()) return;
+
     if (event.key === "Escape" && this.dropdownOpen()) {
       event.stopPropagation();
       this.closeDropdown({ restoreFocus: true });
+      return;
+    }
+
+    const triggerEl = this.triggerRef()?.nativeElement;
+    const activeEl = this.doc.activeElement as HTMLElement | null;
+
+    if (!this.dropdownOpen()) {
+      if (activeEl === triggerEl && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.openDropdown(event.key === "ArrowDown" ? "first" : "last");
+      }
+      return;
+    }
+
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      const menuItems = this.getMenuItems();
+      if (!menuItems.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const idx = activeEl ? menuItems.indexOf(activeEl) : -1;
+      let next = 0;
+      if (event.key === "ArrowDown") {
+        next = idx >= 0 ? (idx + 1) % menuItems.length : 0;
+      } else if (event.key === "ArrowUp") {
+        next = idx >= 0 ? (idx - 1 + menuItems.length) % menuItems.length : menuItems.length - 1;
+      } else if (event.key === "Home") {
+        next = 0;
+      } else if (event.key === "End") {
+        next = menuItems.length - 1;
+      }
+      menuItems[next]?.focus();
     }
   }
 }

@@ -19,6 +19,7 @@ import type {
   JsTitleBarCrumb,
 } from "../../types";
 import { navigateWithRouter, resolveRouterHref } from "../../utils/router";
+import { isSafeUrl } from "../../utils/sanitize";
 import { JsIcon } from "../icon/icon.component";
 import { JsMarkdown } from "../markdown/markdown.component";
 import { JsNavItem } from "../nav-item/nav-item.component";
@@ -45,16 +46,20 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
                   <span class="js-title-bar__crumb-current" aria-current="page">
                     <js-markdown [parse]="shouldParse('crumbs')" [val]="crumb.label" />
                   </span>
-                } @else {
+                } @else if (crumbHref(crumb); as href) {
                   <a
                     class="js-title-bar__crumb-link"
-                    [attr.href]="crumbHref(crumb)"
+                    [attr.href]="href"
                     [attr.target]="crumb.linkExt ? '_blank' : null"
                     [attr.rel]="crumb.linkExt ? 'noopener noreferrer' : null"
                     (click)="onCrumbClick($event, crumb)"
                   >
                     <js-markdown [parse]="shouldParse('crumbs')" [val]="crumb.label" />
                   </a>
+                } @else {
+                  <span class="js-title-bar__crumb-text">
+                    <js-markdown [parse]="shouldParse('crumbs')" [val]="crumb.label" />
+                  </span>
                 }
               </li>
             }
@@ -99,8 +104,16 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
             }
           }
 
-          <ng-template #headingBody>
-            @if (hasDrop()) {
+          @if (hasDrop()) {
+            <div class="js-title-bar__heading js-title-bar__heading--drop">
+              @switch (headingLevel()) {
+                @case (2) { <h2 class="js-sr-only">{{ resolvedTitle() }}</h2> }
+                @case (3) { <h3 class="js-sr-only">{{ resolvedTitle() }}</h3> }
+                @case (4) { <h4 class="js-sr-only">{{ resolvedTitle() }}</h4> }
+                @case (5) { <h5 class="js-sr-only">{{ resolvedTitle() }}</h5> }
+                @case (6) { <h6 class="js-sr-only">{{ resolvedTitle() }}</h6> }
+                @default { <h1 class="js-sr-only">{{ resolvedTitle() }}</h1> }
+              }
               <js-nav-item
                 [theme]="dark() ? 'headingdark' : 'heading'"
                 [dropTabs]="dropTabs()"
@@ -112,7 +125,9 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
                 [item]="dropNavItem()"
                 [forwardedSlots]="dropIconSlot()"
               />
-            } @else {
+            </div>
+          } @else {
+            <ng-template #headingBody>
               <span class="js-title-bar__text">
                 <span class="js-title-bar__title">
                   <js-markdown [parse]="shouldParse('title')" [val]="resolvedTitle()" />
@@ -123,27 +138,27 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
                   </span>
                 }
               </span>
-            }
-          </ng-template>
+            </ng-template>
 
-          @switch (headingLevel()) {
-            @case (2) {
-              <h2 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h2>
-            }
-            @case (3) {
-              <h3 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h3>
-            }
-            @case (4) {
-              <h4 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h4>
-            }
-            @case (5) {
-              <h5 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h5>
-            }
-            @case (6) {
-              <h6 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h6>
-            }
-            @default {
-              <h1 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h1>
+            @switch (headingLevel()) {
+              @case (2) {
+                <h2 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h2>
+              }
+              @case (3) {
+                <h3 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h3>
+              }
+              @case (4) {
+                <h4 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h4>
+              }
+              @case (5) {
+                <h5 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h5>
+              }
+              @case (6) {
+                <h6 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h6>
+              }
+              @default {
+                <h1 class="js-title-bar__heading"><ng-container [ngTemplateOutlet]="headingBody" /></h1>
+              }
             }
           }
         </div>
@@ -246,6 +261,7 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
 
     .js-title-bar__crumb:not(:last-child)::after {
       content: "/";
+      content: "/" / "";
       color: var(--js-color-text-muted);
     }
 
@@ -335,18 +351,21 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
       display: flex;
       flex-direction: column;
       gap: 0.2rem;
+      min-width: 0;
     }
 
     .js-title-bar__title {
       font-size: clamp(1.35rem, 3vw, 2rem);
       font-weight: 700;
       line-height: 1.15;
+      overflow-wrap: anywhere;
     }
 
     .js-title-bar__subtitle {
       font-size: var(--js-font-size-md);
       font-weight: 500;
       opacity: 0.85;
+      overflow-wrap: anywhere;
     }
 
     .js-title-bar__actions {
@@ -388,6 +407,12 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
       font-size: var(--js-font-size-md);
       font-weight: 600;
       flex: 1 1 14rem;
+      min-width: 0;
+    }
+
+    .js-title-bar__banner-label {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .js-title-bar__banner-icon {
@@ -398,6 +423,7 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
       margin: var(--js-space-3) 0 0;
       color: var(--js-color-text-muted);
       line-height: var(--js-line-height);
+      overflow-wrap: anywhere;
     }
 
     .js-title-bar__extra {
@@ -498,10 +524,14 @@ export class JsTitleBar {
     return str === "*" || str.includes(section) || str.includes("label");
   }
 
-  protected crumbHref(crumb: JsTitleBarCrumb): string {
-    if (crumb.linkExt) return crumb.linkExt;
+  protected crumbHref(crumb: JsTitleBarCrumb): string | null {
+    if (crumb.linkExt) {
+      return isSafeUrl(crumb.linkExt) ? crumb.linkExt : null;
+    }
     const to = crumb.link || crumb.route;
-    return resolveRouterHref(this.router, to) || "#";
+    if (!to) return null;
+    if (typeof to === "string" && !isSafeUrl(to)) return null;
+    return resolveRouterHref(this.router, to) || null;
   }
 
   protected onCrumbClick(event: MouseEvent, crumb: JsTitleBarCrumb): void {

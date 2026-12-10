@@ -31,6 +31,7 @@ const VALID_TAG_COLORS = new Set([
     } @else {
       <span
         class="js-md"
+        [attr.title]="showTitle() ? val() : null"
         [attr.data-test-id]="textTestId() || null"
       >{{ val() }}</span>
     }
@@ -62,16 +63,24 @@ export class JsMarkdown {
   protected readonly parsedHtml = computed(() => this.parseMarkdown(this.val()));
   protected readonly plainText = computed(() => this.stripMarkdown(this.val()));
 
+  private buildLinkHtml(url: string, label: string): string {
+    const isExternal = /^https?:\/\//i.test(url);
+    const attrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : "";
+    return `<a href="${url}"${attrs}>${label}</a>`;
+  }
+
   private parseMarkdown(raw: string): string {
     if (!raw) return "";
     let output = escapeHtml(raw);
+    const linkPlaceholders: string[] = [];
 
     // Markdown links: [Label](https://example.com)
     output = output.replace(
       /\[([^\]]+)\]\(([^)\s]+)\)/g,
       (_match, label: string, url: string) => {
         if (!isSafeUrl(url)) return label;
-        return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        const idx = linkPlaceholders.push(this.buildLinkHtml(url, label)) - 1;
+        return `\u0000JSLINK${idx}\u0000`;
       }
     );
 
@@ -104,14 +113,22 @@ export class JsMarkdown {
       '$1<span class="js-tag">$2</span>'
     );
 
-    // Standalone safe URLs (not already inside an href="...")
+    // Standalone safe URLs (not already inside a Markdown link placeholder)
     output = output.replace(
       /(^|\s)(https?:\/\/[^\s<]+)/g,
       (match, lead: string, url: string) => {
         if (!isSafeUrl(url)) return match;
-        return `${lead}<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+        return `${lead}${this.buildLinkHtml(url, url)}`;
       }
     );
+
+    // Restore protected Markdown link HTML
+    if (linkPlaceholders.length > 0) {
+      output = output.replace(
+        /\u0000JSLINK(\d+)\u0000/g,
+        (_m, idx: string) => linkPlaceholders[Number(idx)] ?? ""
+      );
+    }
 
     return output;
   }

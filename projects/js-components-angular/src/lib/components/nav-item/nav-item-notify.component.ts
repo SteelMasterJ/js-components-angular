@@ -32,11 +32,17 @@ const VALID_COLORS = new Set<string>([
         [class]="'js-nav-item-notify js-nav-item-notify--' + resolvedColor()"
         [class.js-nav-item-notify--count-only]="isCountOnly()"
         [attr.title]="tipText() || null"
-        [attr.aria-label]="accessibleLabel() || null"
+        [attr.role]="live() ? 'status' : null"
         [attr.aria-live]="live() ? 'polite' : null"
       >
         @if ((item().notifyCount ?? 0) > 0) {
-          <span class="js-nav-item-notify__count">{{ item().notifyCount }}</span>
+          <span
+            class="js-nav-item-notify__count"
+            [attr.aria-hidden]="tipText() ? 'true' : null"
+          >{{ item().notifyCount }}</span>
+        }
+        @if (tipText()) {
+          <span class="js-sr-only">{{ tipText() }}</span>
         }
         @if (item().notifyLabel) {
           <span class="js-nav-item-notify__label">{{ item().notifyLabel }}</span>

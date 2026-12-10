@@ -7,6 +7,7 @@ import {
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   PLATFORM_ID,
   computed,
   contentChildren,
@@ -116,12 +117,25 @@ interface FormErrorEntry {
         </js-alert>
       }
 
+      @if (totalSteps() > 1) {
+        <output class="js-sr-only" aria-live="polite" aria-atomic="true">
+          {{ stepAnnouncement() }}
+        </output>
+      }
+
       @if (activeStepMeta(); as stepMeta) {
         @if (stepMeta.label || totalSteps() > 1) {
           <header class="js-form__header">
             <div class="js-form__step-bar">
               @if (stepMeta.label) {
-                <h3 class="js-form__step-title">{{ stepMeta.label }}</h3>
+                @switch (headingLevel()) {
+                  @case (1) { <h1 #stepTitleRef tabindex="-1" class="js-form__step-title">{{ stepMeta.label }}</h1> }
+                  @case (2) { <h2 #stepTitleRef tabindex="-1" class="js-form__step-title">{{ stepMeta.label }}</h2> }
+                  @case (4) { <h4 #stepTitleRef tabindex="-1" class="js-form__step-title">{{ stepMeta.label }}</h4> }
+                  @case (5) { <h5 #stepTitleRef tabindex="-1" class="js-form__step-title">{{ stepMeta.label }}</h5> }
+                  @case (6) { <h6 #stepTitleRef tabindex="-1" class="js-form__step-title">{{ stepMeta.label }}</h6> }
+                  @default { <h3 #stepTitleRef tabindex="-1" class="js-form__step-title">{{ stepMeta.label }}</h3> }
+                }
               }
               @if (totalSteps() > 1) {
                 <ol class="js-form__steps" aria-label="Form steps">
@@ -173,7 +187,7 @@ interface FormErrorEntry {
               @if (!item.hide) {
                 <div
                   class="js-form__field"
-                  [style.grid-column]="item.span || '1 / -1'"
+                  [style.--js-form-span]="item.span || '1 / -1'"
                 >
                   @if (item.header) {
                     <div class="js-form__section-header">
@@ -264,6 +278,7 @@ interface FormErrorEntry {
                       [step]="item.step || '1'"
                       [rows]="item.rows || 3"
                       [hint]="item.hint || item.tip || ''"
+                      [required]="!item.optional"
                       [invalid]="!!item.invalid"
                       [error]="item.error || ''"
                       [disabled]="!!item.disabled"
@@ -470,7 +485,7 @@ interface FormErrorEntry {
       z-index: var(--js-z-sticky);
       padding: var(--js-space-2) var(--js-space-3);
       border-radius: var(--js-radius-md);
-      background-color: rgba(255, 255, 255, 0.92);
+      background-color: color-mix(in srgb, var(--js-color-surface) 92%, transparent);
       backdrop-filter: blur(6px);
       border: 1px solid var(--js-color-border);
     }
@@ -502,8 +517,13 @@ interface FormErrorEntry {
     }
 
     .js-form--dark .js-form__actions--sticky {
-      background-color: rgba(37, 40, 44, 0.92);
+      background-color: color-mix(in srgb, var(--js-color-surface-dark) 92%, transparent);
       border-color: var(--js-color-divider-dark);
+    }
+
+    .js-form__field {
+      grid-column: var(--js-form-span, 1 / -1);
+      min-width: 0;
     }
 
     @media (max-width: 640px) {
@@ -532,6 +552,7 @@ export class JsForm {
   readonly parseMarkdown = input<JsParseMarkdown>("");
   readonly status = input<JsFormStatus | null>(null);
   readonly submitting = input<boolean>(false);
+  readonly headingLevel = input<1 | 2 | 3 | 4 | 5 | 6>(3);
 
   readonly formSubmit = output<JsFormSubmitEntry[]>();
   readonly formReset = output<void>();
@@ -542,11 +563,15 @@ export class JsForm {
   private readonly formUid = createUid("js-form");
   protected readonly errors = signal<FormErrorEntry[]>([]);
   protected readonly currentStep = signal(0);
+  protected readonly stepAnnouncement = signal("");
+  private readonly pendingErrorFocus = signal(false);
+  private readonly pendingStepFocus = signal(false);
   private readonly internalSubmitting = signal(false);
   private defaultValues: unknown[] = [];
   private defaultsCaptured = false;
 
   private readonly errorSummaryRef = viewChild<JsAlert>("errorSummaryRef");
+  private readonly stepTitleRef = viewChild<ElementRef<HTMLElement>>("stepTitleRef");
   private readonly slots = contentChildren(JsSlotDirective);
   private readonly doc = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
@@ -630,6 +655,26 @@ export class JsForm {
       if (!this.defaultsCaptured && list.length > 0) {
         this.defaultsCaptured = true;
         this.snapshotDefaults(list);
+      }
+    });
+
+    effect(() => {
+      if (!this.pendingErrorFocus()) return;
+      const summary = this.errorSummaryRef();
+      if (summary && this.errors().length > 0) {
+        this.pendingErrorFocus.set(false);
+        if (isPlatformBrowser(this.platformId)) {
+          summary.focus();
+        }
+      }
+    });
+
+    effect(() => {
+      if (!this.pendingStepFocus()) return;
+      const titleEl = this.stepTitleRef()?.nativeElement;
+      this.pendingStepFocus.set(false);
+      if (isPlatformBrowser(this.platformId) && titleEl && typeof titleEl.focus === "function") {
+        titleEl.focus();
       }
     });
   }
@@ -827,18 +872,36 @@ export class JsForm {
 
         if (Array.isArray(item.validation)) {
           for (const rule of item.validation) {
-            if (rule.min !== undefined && typeof val === "string" && val.length < rule.min) {
-              recordError(idx, item, `At least ${rule.min} characters required`);
-              break;
+            if (rule.min !== undefined) {
+              if (typeof val === "number" && val < rule.min) {
+                recordError(idx, item, rule.message || `Minimum value is ${rule.min}`);
+                break;
+              }
+              if (typeof val === "string" && val.length < rule.min) {
+                recordError(idx, item, rule.message || `At least ${rule.min} characters required`);
+                break;
+              }
             }
-            if (rule.max !== undefined && typeof val === "string" && val.length > rule.max) {
-              recordError(idx, item, `At most ${rule.max} characters allowed`);
-              break;
+            if (rule.max !== undefined) {
+              if (typeof val === "number" && val > rule.max) {
+                recordError(idx, item, rule.message || `Maximum value is ${rule.max}`);
+                break;
+              }
+              if (typeof val === "string" && val.length > rule.max) {
+                recordError(idx, item, rule.message || `At most ${rule.max} characters allowed`);
+                break;
+              }
             }
             const pat = rule.pat ?? rule.pattern;
-            if (pat !== undefined && typeof val === "string" && !new RegExp(pat).test(val)) {
-              recordError(idx, item, rule.message || "Invalid format");
-              break;
+            if (pat !== undefined && typeof val === "string") {
+              try {
+                if (!new RegExp(pat).test(val)) {
+                  recordError(idx, item, rule.message || "Invalid format");
+                  break;
+                }
+              } catch {
+                // Ignore malformed regex patterns in consumer schemas
+              }
             }
           }
         }
@@ -855,12 +918,17 @@ export class JsForm {
     this.errors.set(nextErrors);
 
     if (nextErrors.length) {
-      queueMicrotask(() => {
-        this.errorSummaryRef()?.focus();
-      });
+      this.pendingErrorFocus.set(true);
     }
 
     return nextErrors.length === 0;
+  }
+
+  private announceStep(stepIndex: number): void {
+    const step = this.normalizedSteps()[stepIndex];
+    const label = step?.label ? `: ${step.label}` : "";
+    this.stepAnnouncement.set(`Step ${stepIndex + 1} of ${this.totalSteps()}${label}`);
+    this.pendingStepFocus.set(true);
   }
 
   next(): void {
@@ -869,6 +937,7 @@ export class JsForm {
       const nextStep = this.currentStep() + 1;
       this.currentStep.set(nextStep);
       this.errors.set([]);
+      this.announceStep(nextStep);
       this.stepChange.emit(nextStep);
     }
   }
@@ -878,6 +947,7 @@ export class JsForm {
       const prevStep = this.currentStep() - 1;
       this.currentStep.set(prevStep);
       this.errors.set([]);
+      this.announceStep(prevStep);
       this.stepChange.emit(prevStep);
     }
   }
@@ -891,6 +961,11 @@ export class JsForm {
         item.error = "";
         const def = this.defaultValues[idx];
         item.value = Array.isArray(def) ? [...def] : (def ?? "");
+      });
+      items.forEach((item) => {
+        if (item.actions) {
+          this.applyActionsInPlace(items, item);
+        }
       });
     });
     this.currentStep.set(0);

@@ -9,7 +9,15 @@
   --js-color-surface-alt: #f5f7f9;
   --js-color-surface-hover: #e9eff4;
   --js-color-surface-dark: #25282c;
+  --js-color-surface-dark-alt: #1c1f23;
   --js-color-surface-dark-hover: #363b42;
+  --js-color-backdrop: rgba(15, 23, 42, 0.55);
+  --js-color-hover-overlay: rgba(0, 0, 0, 0.08);
+  --js-color-hover-overlay-inverse: rgba(255, 255, 255, 0.16);
+  --js-color-primary-soft-hover: #cfe8f3;
+  --js-color-primary-dark: #0e3b4e;
+  --js-color-orange-soft: #fff2e6;
+  --js-color-orange-soft-hover: #ffe0c4;
 
   --js-color-text: #1f2933;
   --js-color-text-muted: #52606d;

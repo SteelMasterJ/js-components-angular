@@ -7,6 +7,7 @@ import {
   input,
 } from "@angular/core";
 import type { JsNavItemData } from "../../types";
+import { isSafeImageUrl } from "../../utils/sanitize";
 import { JsIcon } from "../icon/icon.component";
 
 @Component({
@@ -39,13 +40,13 @@ import { JsIcon } from "../icon/icon.component";
       >
         <js-icon [name]="item().icon || ''" [label]="item().iconLabel || ''" />
       </span>
-    } @else if (item().img) {
+    } @else if (safeImgSrc(); as imgSrc) {
       <span
         class="js-nav-item-thumb js-slot-fallback"
         [class.js-nav-item-thumb--lg]="!!item().subLabel || item().imgSize === 'lg'"
         [class.js-nav-item-thumb--full]="thumb() || !!item().thumb"
       >
-        <img [src]="item().img" [alt]="resolvedAlt()" loading="lazy" />
+        <img [src]="imgSrc" [alt]="resolvedAlt()" loading="lazy" />
       </span>
     } @else if (item().number != null) {
       <span
@@ -134,6 +135,11 @@ export class JsNavItemIcon {
         !(this.circle() || it.circle) &&
         !(this.thumb() || it.thumb)
     );
+  });
+
+  protected readonly safeImgSrc = computed(() => {
+    const src = this.item().img;
+    return src && isSafeImageUrl(src) ? src : "";
   });
 
   protected readonly resolvedAlt = computed(() => {

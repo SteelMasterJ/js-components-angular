@@ -29,6 +29,7 @@ import type {
   JsSize,
 } from "../../types";
 import { JS_PANEL_REFRESH_SCROLL } from "../../utils/panel-scroll.token";
+import { isSafeImageUrl, isSafeUrl } from "../../utils/sanitize";
 import { createUid } from "../../utils/uid";
 import { JsIcon } from "../icon/icon.component";
 import { JsMarkdown } from "../markdown/markdown.component";
@@ -49,7 +50,7 @@ import { JsNavItem } from "../nav-item/nav-item.component";
     },
   ],
   host: {
-    "[style.grid-column]": "spanVal() ?? null",
+    "[style.--js-panel-span]": "spanVal() ?? null",
   },
   template: `
     <ng-template #panelInner>
@@ -294,17 +295,28 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       }
 
       @if (caption(); as cap) {
-        <a
-          [attr.href]="cap.link || cap.linkExt || null"
-          [attr.target]="captionIsExternal() ? '_blank' : null"
-          [attr.rel]="captionIsExternal() ? 'noopener noreferrer' : null"
-          class="js-panel__caption"
-          [class.js-panel__caption--dark]="!!cap.dark"
-        >
-          <span class="js-panel__caption-text">
-            <js-markdown [parse]="shouldParse('caption')" [val]="cap.label" />
-          </span>
-        </a>
+        @if (captionHref(); as href) {
+          <a
+            [attr.href]="href"
+            [attr.target]="captionIsExternal() ? '_blank' : null"
+            [attr.rel]="captionIsExternal() ? 'noopener noreferrer' : null"
+            class="js-panel__caption"
+            [class.js-panel__caption--dark]="!!cap.dark"
+          >
+            <span class="js-panel__caption-text">
+              <js-markdown [parse]="shouldParse('caption')" [val]="cap.label" />
+            </span>
+          </a>
+        } @else {
+          <div
+            class="js-panel__caption"
+            [class.js-panel__caption--dark]="!!cap.dark"
+          >
+            <span class="js-panel__caption-text">
+              <js-markdown [parse]="shouldParse('caption')" [val]="cap.label" />
+            </span>
+          </div>
+        }
       }
 
       @if (slotMap()['footer']; as footerTpl) {
@@ -353,7 +365,6 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       @case ('div') {
         <div
           [id]="panelId"
-          [attr.aria-labelledby]="title() ? titleId : null"
           [class]="rootClasses()"
           [style.background-color]="backgroundColor() || null"
         >
@@ -388,6 +399,7 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       flex-direction: column;
       width: 100%;
       min-width: 0;
+      grid-column: var(--js-panel-span, auto);
     }
 
     @media (max-width: 640px) {
@@ -423,6 +435,12 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       opacity: 1;
     }
 
+    @media (hover: none) {
+      .js-panel--hover .js-panel__action {
+        opacity: 1;
+      }
+    }
+
     .js-panel--cover-link {
       overflow: hidden;
     }
@@ -447,7 +465,6 @@ import { JsNavItem } from "../nav-item/nav-item.component";
 
     .js-panel__above--projected:empty,
     .js-panel__custom-header--projected:empty,
-    .js-panel__icon--projected:empty,
     .js-panel__slot-projected:empty {
       display: none;
     }
@@ -480,6 +497,10 @@ import { JsNavItem } from "../nav-item/nav-item.component";
 
       .js-panel:hover .js-panel__bg-img--zoom {
         transform: none;
+      }
+
+      .js-panel__content {
+        scroll-behavior: auto;
       }
     }
 
@@ -699,11 +720,11 @@ import { JsNavItem } from "../nav-item/nav-item.component";
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 2rem;
-      height: 2rem;
+      min-width: var(--js-touch-min);
+      min-height: var(--js-touch-min);
       border: 0;
       border-radius: var(--js-radius-pill);
-      background-color: rgba(15, 23, 42, 0.72);
+      background-color: color-mix(in srgb, var(--js-color-surface-dark) 80%, transparent);
       color: var(--js-color-text-inverse);
       box-shadow: var(--js-shadow-sm);
       cursor: pointer;
@@ -712,7 +733,7 @@ import { JsNavItem } from "../nav-item/nav-item.component";
     }
 
     .js-panel__scroll-btn:hover {
-      background-color: rgba(15, 23, 42, 0.92);
+      background-color: var(--js-color-surface-dark);
     }
 
     .js-panel__scroll-btn:focus-visible {
@@ -770,14 +791,14 @@ import { JsNavItem } from "../nav-item/nav-item.component";
     .js-panel__caption-text {
       font-size: var(--js-font-size-sm);
       color: var(--js-color-text);
-      background-color: rgba(255, 255, 255, 0.8);
+      background-color: color-mix(in srgb, var(--js-color-surface) 82%, transparent);
       padding: 0.2rem 0.75rem;
       border-radius: var(--js-radius-pill);
     }
 
     .js-panel__caption--dark .js-panel__caption-text {
       color: var(--js-color-text-inverse);
-      background-color: rgba(15, 23, 42, 0.65);
+      background-color: color-mix(in srgb, var(--js-color-surface-dark) 75%, transparent);
     }
 
     .js-panel__caption:focus-visible {
@@ -910,8 +931,19 @@ export class JsPanel {
   });
 
   protected readonly bgImageUrl = computed(() => {
-    const escaped = String(this.backgroundImage()).replace(/"/g, '\\"');
+    const raw = String(this.backgroundImage() || "").trim();
+    if (!raw || !isSafeImageUrl(raw)) return null;
+    const escaped = raw
+      .replace(/[\r\n]/g, "")
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"');
     return `url("${escaped}")`;
+  });
+
+  protected readonly captionHref = computed(() => {
+    const cap = this.caption();
+    const raw = cap?.link || cap?.linkExt || "";
+    return raw && isSafeUrl(raw) ? raw : null;
   });
 
   protected readonly captionIsExternal = computed(() => {
@@ -1017,6 +1049,7 @@ export class JsPanel {
   }
 
   protected nudgeScroll(dir: "x" | "y", direction: -1 | 1): void {
+    if (!isPlatformBrowser(this.platformId)) return;
     queueMicrotask(() => {
       const c = this.contentRef()?.nativeElement;
       if (!c) return;
@@ -1026,6 +1059,7 @@ export class JsPanel {
   }
 
   setScrollHints(): void {
+    if (!isPlatformBrowser(this.platformId)) return;
     queueMicrotask(() => {
       const c = this.contentRef()?.nativeElement;
       if (!c) return;

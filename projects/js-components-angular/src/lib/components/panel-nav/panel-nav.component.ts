@@ -99,16 +99,18 @@ const DEFAULT_SEARCHABLE_PROPERTIES: string[] = [
                     [attr.aria-label]="'Search ' + itemUnits()"
                     (input)="onSearchInput($event)"
                   />
-                  @if (trimmedQuery().length > 0) {
-                    <output
-                      [attr.for]="searchId"
-                      aria-live="polite"
-                      class="js-panel-nav__search-count"
-                      [class.js-panel-nav__search-count--empty]="count() === 0"
-                    >
-                      {{ count() }}
-                    </output>
-                  }
+                  <output
+                    [attr.for]="searchId"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    class="js-panel-nav__search-count"
+                    [class.js-sr-only]="trimmedQuery().length === 0"
+                    [class.js-panel-nav__search-count--empty]="trimmedQuery().length > 0 && count() === 0"
+                  >
+                    @if (trimmedQuery().length > 0) {
+                      {{ count() }}<span class="js-sr-only"> {{ itemUnits() }} found</span>
+                    }
+                  </output>
                   <button
                     type="button"
                     class="js-panel-nav__search-clear"
@@ -120,6 +122,7 @@ const DEFAULT_SEARCHABLE_PROPERTIES: string[] = [
                 </div>
               } @else {
                 <button
+                  #searchTriggerRef
                   type="button"
                   class="js-panel-nav__search-trigger"
                   (click)="openSearch()"
@@ -228,7 +231,7 @@ const DEFAULT_SEARCHABLE_PROPERTIES: string[] = [
         </p>
       }
 
-      @if (!ignoreItemsLimit() && itemsLimit() && total() > itemsLimit()!) {
+      @if (!ignoreItemsLimit() && itemsLimit() && filteredItems().length > itemsLimit()!) {
         <div class="js-panel-nav__limited">
           <js-nav-item
             [item]="loadAllButtonItem()"
@@ -343,7 +346,7 @@ const DEFAULT_SEARCHABLE_PROPERTIES: string[] = [
     }
 
     .js-panel-nav__search-count--empty {
-      background-color: #fde8e8;
+      background-color: var(--js-color-danger-soft);
       color: var(--js-color-danger);
     }
 
@@ -351,8 +354,8 @@ const DEFAULT_SEARCHABLE_PROPERTIES: string[] = [
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 1.75rem;
-      height: 1.75rem;
+      min-width: var(--js-touch-min);
+      min-height: var(--js-touch-min);
       border: 0;
       border-radius: var(--js-radius-sm);
       background: transparent;
@@ -601,6 +604,7 @@ export class JsPanelNav {
   private readonly activeConfigIndex = signal(-1);
 
   private readonly filterRef = viewChild<ElementRef<HTMLInputElement>>("filterRef");
+  private readonly searchTriggerRef = viewChild<ElementRef<HTMLButtonElement>>("searchTriggerRef");
   private readonly slots = contentChildren(JsSlotDirective);
   private readonly refreshPanelScroll = inject(JS_PANEL_REFRESH_SCROLL, {
     optional: true,
@@ -616,17 +620,20 @@ export class JsPanelNav {
       (this.total() >= this.searchMinCount() || this.trimmedQuery().length > 0)
   );
 
-  protected readonly flatFilteredItems = computed(() => {
-    let list = this.items();
+  protected readonly filteredItems = computed(() => {
+    const list = this.items();
     const q = this.trimmedQuery().toLowerCase();
-    if (q.length) {
-      list = list.filter((item) =>
-        findInObject(item, q, this.searchableProperties())
-      );
-    }
+    if (!q.length) return list;
+    return list.filter((item) =>
+      findInObject(item, q, this.searchableProperties())
+    );
+  });
+
+  protected readonly flatFilteredItems = computed(() => {
+    const list = this.filteredItems();
     const limit = this.itemsLimit();
     if (!this.ignoreItemsLimit() && limit) {
-      list = list.slice(0, limit);
+      return list.slice(0, limit);
     }
     return list;
   });
@@ -770,6 +777,9 @@ export class JsPanelNav {
       });
     } else {
       this.searchOpen.set(false);
+      queueMicrotask(() => {
+        this.searchTriggerRef()?.nativeElement.focus();
+      });
     }
   }
 

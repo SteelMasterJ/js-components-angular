@@ -92,13 +92,13 @@ export class JsNavItemLabels {
   protected readonly shouldParseLabel = computed(() => {
     const pm = this.resolvedParse();
     if (typeof pm === "boolean") return pm;
-    return Boolean(String(pm || "").match(/label|\*/));
+    return Boolean(String(pm || "").match(/\blabel\b|\*/));
   });
 
   protected readonly shouldParseSubLabel = computed(() => {
     const pm = this.resolvedParse();
     if (typeof pm === "boolean") return pm;
-    return Boolean(String(pm || "").match(/subLabel|\*/));
+    return Boolean(String(pm || "").match(/\bsubLabel\b|\*/));
   });
 
   protected readonly shouldWrapLabel = computed(() => {

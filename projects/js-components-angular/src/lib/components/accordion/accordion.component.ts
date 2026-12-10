@@ -53,6 +53,7 @@ export type JsAccordionValue =
         ' js-accordion--chevron-' +
         chevronPosition()
       "
+      [attr.role]="ariaLabel() ? 'region' : null"
       [attr.aria-label]="ariaLabel() || null"
     >
       @for (item of items(); track itemKey(item, $index); let i = $index) {
@@ -607,7 +608,7 @@ export class JsAccordion {
         if (!this.multiple()) break;
       }
     }
-    if (!openKeys.length && !this.collapsible() && !this.multiple()) {
+    if (!openKeys.length && !this.collapsible()) {
       const firstEnabled = list.findIndex((item) => item && !item.disabled);
       if (firstEnabled !== -1) {
         openKeys.push(this.itemKey(list[firstEnabled], firstEnabled));
@@ -635,12 +636,10 @@ export class JsAccordion {
   }
 
   private resolveItemIndex(entry: string | number, list: JsAccordionItem[]): number {
-    if (typeof entry === "number") {
-      if (list[entry]) return entry;
-      return list.findIndex((item) => item && item.id === entry);
-    }
-    if (typeof entry === "string") {
-      return list.findIndex((item) => item && item.id === entry);
+    const byId = list.findIndex((item) => item && item.id === entry);
+    if (byId !== -1) return byId;
+    if (typeof entry === "number" && list[entry]) {
+      return entry;
     }
     return -1;
   }

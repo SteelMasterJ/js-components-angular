@@ -39,6 +39,17 @@ interface ToastTimerEntry {
   remaining: number;
   total: number;
   paused: boolean;
+  hovered: boolean;
+  focused: boolean;
+}
+
+interface ToastViewModel {
+  item: JsToastItem;
+  dismissible: boolean;
+  duration: number;
+  actionButtonTheme: JsNavItemTheme;
+  actionNavItem: JsNavItemData;
+  dismiss: () => void;
 }
 
 @Component({
@@ -55,70 +66,70 @@ interface ToastTimerEntry {
           [attr.aria-label]="ariaLabel()"
         >
           <div class="js-toast-stack">
-            @for (item of visibleToasts(); track item.id) {
+            @for (vm of toastViewModels(); track vm.item.id) {
               <div
                 class="js-toast-item"
-                [class.js-toast-item--paused]="!!pausedIds()[item.id]"
-                (mouseenter)="onMouseEnter(item)"
-                (mouseleave)="onMouseLeave(item)"
-                (focusin)="onFocusIn(item)"
-                (focusout)="onFocusOut(item, $event)"
-                (keydown.escape)="onEscape($event, item)"
+                [class.js-toast-item--paused]="!!pausedIds()[vm.item.id]"
+                (mouseenter)="onMouseEnter(vm.item)"
+                (mouseleave)="onMouseLeave(vm.item)"
+                (focusin)="onFocusIn(vm.item)"
+                (focusout)="onFocusOut(vm.item, $event)"
+                (keydown.escape)="onEscape($event, vm.item)"
               >
                 <js-alert
                   class="js-toast-alert"
-                  [type]="item.type || 'info'"
-                  [variant]="item.variant || variant()"
-                  [theme]="item.theme || theme()"
-                  [title]="item.title || ''"
-                  [message]="item.message || ''"
-                  [icon]="item.icon || ''"
-                  [hideIcon]="!!item.hideIcon"
-                  [dismissible]="resolveDismissible(item)"
+                  [type]="vm.item.type || 'info'"
+                  [variant]="vm.item.variant || variant()"
+                  [theme]="vm.item.theme || theme()"
+                  [title]="vm.item.title || ''"
+                  [message]="vm.item.message || ''"
+                  [icon]="vm.item.icon || ''"
+                  [hideIcon]="!!vm.item.hideIcon"
+                  [dismissible]="vm.dismissible"
                   [closeLabel]="closeLabel()"
-                  [parseMarkdown]="item.parseMarkdown ?? parseMarkdown()"
-                  (dismiss)="dismissToast(item)"
+                  [parseMarkdown]="vm.item.parseMarkdown ?? parseMarkdown()"
+                  (dismiss)="dismissToast(vm.item)"
                 >
                   @if (slotMap()['default'] && isSingleMode()) {
                     <ng-template jsSlot="default">
                       <ng-container
                         [ngTemplateOutlet]="slotMap()['default']!"
                         [ngTemplateOutletContext]="{
-                          $implicit: item,
-                          item: item,
-                          dismiss: dismisser(item)
+                          $implicit: vm.item,
+                          item: vm.item,
+                          dismiss: vm.dismiss
                         }"
                       />
                     </ng-template>
                   }
 
-                  @if (item.actionLabel || slotMap()['actions']) {
+                  @if (vm.item.actionLabel || slotMap()['actions']) {
                     <ng-template jsSlot="actions">
                       @if (slotMap()['actions']; as actionsTpl) {
                         <ng-container
                           [ngTemplateOutlet]="actionsTpl"
                           [ngTemplateOutletContext]="{
-                            $implicit: item,
-                            item: item,
-                            dismiss: dismisser(item)
+                            $implicit: vm.item,
+                            item: vm.item,
+                            dismiss: vm.dismiss
                           }"
                         />
-                      } @else if (item.actionLabel) {
+                      } @else if (vm.item.actionLabel) {
                         <js-nav-item
                           size="xs"
-                          [theme]="actionButtonTheme(item)"
-                          [item]="actionNavItem(item)"
-                          (itemClick)="triggerAction(item)"
+                          [theme]="vm.actionButtonTheme"
+                          [item]="vm.actionNavItem"
+                          (itemClick)="triggerAction(vm.item)"
                         />
                       }
                     </ng-template>
                   }
                 </js-alert>
 
-                @if (showProgress() && effectiveDuration(item) > 0) {
+                @if (showProgress() && vm.duration > 0) {
                   <div
                     class="js-toast-progress"
-                    [style.--js-toast-duration]="effectiveDuration(item) + 'ms'"
+                    [style.--js-toast-duration]="vm.duration + 'ms'"
                     aria-hidden="true"
                   ></div>
                 }
@@ -198,8 +209,8 @@ interface ToastTimerEntry {
       right: 0;
       bottom: 0;
       height: 3px;
-      background-color: currentColor;
-      opacity: 0.45;
+      background-color: var(--js-color-primary);
+      opacity: 0.65;
       transform-origin: left center;
       animation: js-toast-progress var(--js-toast-duration, 5000ms) linear forwards;
       pointer-events: none;
@@ -317,6 +328,17 @@ export class JsToast {
     return this.sourceToasts().slice(0, limit);
   });
 
+  protected readonly toastViewModels = computed<ToastViewModel[]>(() =>
+    this.visibleToasts().map((item) => ({
+      item,
+      dismissible: this.resolveDismissible(item),
+      duration: this.effectiveDuration(item),
+      actionButtonTheme: this.actionButtonTheme(item),
+      actionNavItem: { label: item.actionLabel || "", button: "button" },
+      dismiss: () => this.dismissToast(item),
+    }))
+  );
+
   constructor() {
     effect(() => {
       const list = this.visibleToasts();
@@ -381,8 +403,15 @@ export class JsToast {
         }
         continue;
       }
-      if (!this.timers.has(item.id)) {
+      const existing = this.timers.get(item.id);
+      if (!existing) {
         this.startTimer(item, ms);
+      } else {
+        existing.item = item;
+        if (existing.total !== ms) {
+          this.clearTimer(item.id);
+          this.startTimer(item, ms);
+        }
       }
     }
   }
@@ -390,7 +419,8 @@ export class JsToast {
   private startTimer(item: JsToastItem, ms: number): void {
     if (!isPlatformBrowser(this.platformId) || ms <= 0) return;
     const timeoutId = setTimeout(() => {
-      this.dismissToast(item);
+      const current = this.timers.get(item.id)?.item ?? item;
+      this.dismissToast(current);
     }, ms);
     this.timers.set(item.id, {
       item,
@@ -399,6 +429,8 @@ export class JsToast {
       remaining: ms,
       total: ms,
       paused: false,
+      hovered: false,
+      focused: false,
     });
   }
 
@@ -423,9 +455,12 @@ export class JsToast {
     }
   }
 
-  private pauseTimer(item: JsToastItem): void {
+  private pauseTimer(item: JsToastItem, reason: "hover" | "focus"): void {
     const entry = this.timers.get(item.id);
-    if (!entry || entry.paused) return;
+    if (!entry) return;
+    if (reason === "hover") entry.hovered = true;
+    if (reason === "focus") entry.focused = true;
+    if (entry.paused) return;
     if (entry.timeoutId !== null) {
       clearTimeout(entry.timeoutId);
     }
@@ -436,9 +471,12 @@ export class JsToast {
     this.pausedIds.update((prev) => ({ ...prev, [item.id]: true }));
   }
 
-  private resumeTimer(item: JsToastItem): void {
+  private resumeTimer(item: JsToastItem, reason: "hover" | "focus"): void {
     const entry = this.timers.get(item.id);
-    if (!entry || !entry.paused) return;
+    if (!entry) return;
+    if (reason === "hover") entry.hovered = false;
+    if (reason === "focus") entry.focused = false;
+    if (!entry.paused || entry.hovered || entry.focused) return;
     entry.paused = false;
     this.pausedIds.update((prev) => {
       const copy = { ...prev };
@@ -447,31 +485,31 @@ export class JsToast {
     });
 
     if (entry.remaining <= 0) {
-      this.dismissToast(item);
+      this.dismissToast(entry.item);
       return;
     }
     if (isPlatformBrowser(this.platformId)) {
       entry.startedAt = Date.now();
       entry.timeoutId = setTimeout(() => {
-        this.dismissToast(item);
+        this.dismissToast(entry.item);
       }, entry.remaining);
     }
   }
 
   protected onMouseEnter(item: JsToastItem): void {
     if (this.pauseOnHover()) {
-      this.pauseTimer(item);
+      this.pauseTimer(item, "hover");
     }
   }
 
   protected onMouseLeave(item: JsToastItem): void {
     if (this.pauseOnHover()) {
-      this.resumeTimer(item);
+      this.resumeTimer(item, "hover");
     }
   }
 
   protected onFocusIn(item: JsToastItem): void {
-    this.pauseTimer(item);
+    this.pauseTimer(item, "focus");
   }
 
   protected onFocusOut(item: JsToastItem, event: FocusEvent): void {
@@ -480,10 +518,11 @@ export class JsToast {
     if (current && next && current.contains(next)) {
       return;
     }
-    this.resumeTimer(item);
+    this.resumeTimer(item, "focus");
   }
 
   protected onEscape(event: Event, item: JsToastItem): void {
+    if (!this.resolveDismissible(item)) return;
     event.stopPropagation();
     this.dismissToast(item);
   }

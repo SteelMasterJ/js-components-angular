@@ -38,7 +38,15 @@ export class JsToastService {
 
   show(input: string | JsToastOptions, overrides: JsToastOptions = {}): string {
     const entry = normalizeToast(input, overrides);
-    this._items.update((list) => [...list, entry]);
+    this._items.update((list) => {
+      const idx = list.findIndex((item) => item.id === entry.id);
+      if (idx !== -1) {
+        const next = [...list];
+        next[idx] = entry;
+        return next;
+      }
+      return [...list, entry];
+    });
     return entry.id;
   }
 

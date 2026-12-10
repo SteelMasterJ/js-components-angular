@@ -57,7 +57,7 @@ export class AppComponent {
           desc?.setAttribute("content", DEFAULT_DESCRIPTION);
         }
 
-        if (typeof requestAnimationFrame === "function") {
+        if (event.id > 1 && typeof requestAnimationFrame === "function") {
           requestAnimationFrame(() => {
             const main = this.doc.getElementById("main-content");
             main?.focus({ preventScroll: true });

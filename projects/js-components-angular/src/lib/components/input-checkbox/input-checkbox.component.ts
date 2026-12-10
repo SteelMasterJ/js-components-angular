@@ -129,12 +129,16 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
         "
         [class.js-input-checkbox--invalid]="isInvalid()"
       >
-        <label [attr.for]="fieldId()" class="js-input-checkbox__option">
+        <label
+          [attr.for]="fieldId()"
+          class="js-input-checkbox__option"
+          [class.js-input-checkbox__option--disabled]="isDisabled()"
+        >
           <input
             [id]="fieldId()"
             type="checkbox"
             class="js-input-checkbox__native"
-            [checked]="!!value()"
+            [checked]="value() === true"
             [disabled]="isDisabled()"
             [attr.aria-invalid]="isInvalid() ? 'true' : null"
             [attr.aria-describedby]="describedBy() || null"
@@ -177,10 +181,6 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
       color: var(--js-color-text);
     }
 
-    .js-input-checkbox__slot-projected:empty {
-      display: none;
-    }
-
     .js-input-checkbox__legend {
       padding: 0;
       margin-bottom: var(--js-space-1);
@@ -201,7 +201,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
 
     .js-input-checkbox__box:focus-within {
       border-color: var(--js-color-focus);
-      box-shadow: 0 0 0 2px rgba(0, 95, 204, 0.2);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--js-color-focus) 20%, transparent);
     }
 
     .js-input-checkbox__icon {
@@ -267,7 +267,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      min-height: 1.75rem;
+      min-height: var(--js-touch-min);
       font-size: var(--js-font-size-sm);
       font-weight: 500;
       cursor: pointer;
@@ -439,8 +439,10 @@ export class JsInputCheckbox implements ControlValueAccessor {
   }));
 
   writeValue(val: boolean | Array<string | number> | null | undefined): void {
-    if (this.isGroup()) {
-      this.value.set(Array.isArray(val) ? [...val] : []);
+    if (Array.isArray(val)) {
+      this.value.set([...val]);
+    } else if (this.isGroup()) {
+      this.value.set([]);
     } else {
       this.value.set(Boolean(val));
     }

@@ -141,7 +141,13 @@ import { JsMarkdown } from "../markdown/markdown.component";
     }
 
     .js-tabs__list--center {
-      justify-content: center;
+      justify-content: safe center;
+    }
+
+    @media (max-width: 480px) {
+      .js-tabs__list--center {
+        justify-content: flex-start;
+      }
     }
 
     .js-tabs__list--stretch .js-tabs__tab {

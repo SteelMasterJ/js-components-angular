@@ -16,13 +16,13 @@ import { JsMarkdown } from "../markdown/markdown.component";
         class="js-nav-item-tags js-nav-item-tags--md"
       />
     } @else if (arrayTags().length > 0) {
-      <ul class="js-nav-item-tags" aria-label="Tags">
+      <span class="js-nav-item-tags" role="group" aria-label="Tags">
         @for (tag of arrayTags(); track $index) {
-          <li class="js-nav-item-tags__item">
+          <span class="js-nav-item-tags__item">
             <span class="js-tag">{{ tag }}</span>
-          </li>
+          </span>
         }
-      </ul>
+      </span>
     }
   `,
   styles: `

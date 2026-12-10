@@ -6,11 +6,13 @@ export interface DropdownPlacementOptions {
 export interface DropdownPlacement {
   openAbove: boolean;
   alignRight: boolean;
+  offsetX: number;
 }
 
 /**
  * Uses `getBoundingClientRect()` to determine whether a dropdown should flip
- * above its trigger (or align right) to stay within the current viewport.
+ * above its trigger, align right, or shift horizontally (`offsetX`) to stay
+ * within the current viewport (including narrow 320px viewports).
  */
 export function computeDropdownPlacement(
   triggerEl: HTMLElement | null | undefined,
@@ -20,6 +22,7 @@ export function computeDropdownPlacement(
   const fallback: DropdownPlacement = {
     openAbove: false,
     alignRight: Boolean(preferRight),
+    offsetX: 0,
   };
   if (typeof window === "undefined" || !triggerEl || !dropEl) {
     return fallback;
@@ -54,5 +57,20 @@ export function computeDropdownPlacement(
     }
   }
 
-  return { openAbove, alignRight };
+  let offsetX = 0;
+  if (viewportWidth > 0 && dropRect.width > 0) {
+    const projectedLeft = alignRight
+      ? triggerRect.right - dropRect.width
+      : triggerRect.left;
+    const projectedRight = projectedLeft + dropRect.width;
+
+    if (projectedRight > viewportWidth - margin) {
+      offsetX -= projectedRight - (viewportWidth - margin);
+    }
+    if (projectedLeft + offsetX < margin) {
+      offsetX += margin - (projectedLeft + offsetX);
+    }
+  }
+
+  return { openAbove, alignRight, offsetX: Math.round(offsetX) };
 }

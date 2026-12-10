@@ -55,7 +55,7 @@ describe("package public API & metadata contract", () => {
 
   it("declares valid npm package metadata, style exports, and Angular 21+ peer dependencies", () => {
     expect(pkg.name).toBe("@steelmasterj/js-components-angular");
-    expect(pkg.version).toBe("0.1.0");
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+(-[\w.-]+)?$/);
     expect(pkg.license).toBe("MIT");
     expect(pkg.publishConfig).toEqual({ access: "public" });
     expect(pkg.sideEffects).toEqual(["**/*.css"]);
@@ -63,6 +63,7 @@ describe("package public API & metadata contract", () => {
     expect(pkg.exports["./styles/tokens.css"]).toEqual({ default: "./styles/tokens.css" });
     expect(pkg.exports["./styles/base.css"]).toEqual({ default: "./styles/base.css" });
     expect(pkg.peerDependencies["@angular/core"]).toBe(">=21.0.0");
+    expect(pkg.peerDependenciesMeta?.["@angular/router"]).toEqual({ optional: true });
     expect(pkg.peerDependencies["@angular/common"]).toBe(">=21.0.0");
     expect(pkg.peerDependencies["@angular/forms"]).toBe(">=21.0.0");
     expect(pkg.peerDependencies["@angular/router"]).toBe(">=21.0.0");

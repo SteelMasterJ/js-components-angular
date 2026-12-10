@@ -69,15 +69,15 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
 
         <div class="js-alert__body">
           @if (slotMap()['title']; as titleTpl) {
-            <p class="js-alert__title">
+            <div class="js-alert__title">
               <ng-container [ngTemplateOutlet]="titleTpl" />
-            </p>
+            </div>
           } @else if (title()) {
-            <p class="js-alert__title">
+            <div class="js-alert__title">
               <js-markdown [parse]="shouldParse('title')" [val]="title()" />
-            </p>
+            </div>
           } @else {
-            <p class="js-alert__title js-alert__slot-projected"><ng-content select="[js-title]" /></p>
+            <div class="js-alert__title js-alert__slot-projected"><ng-content select="[js-title]" /></div>
           }
 
           @if (slotMap()['default']; as bodyTpl) {
@@ -136,7 +136,8 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
       --js-alert-accent: var(--js-color-info);
       --js-alert-fg: var(--js-color-info-text);
       --js-alert-icon-fg: var(--js-color-info);
-      --js-alert-close-hover: rgba(0, 0, 0, 0.08);
+      --js-alert-close-hover: var(--js-color-hover-overlay);
+      --js-alert-focus-color: var(--js-color-focus);
 
       display: flex;
       align-items: center;
@@ -160,7 +161,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
     }
 
     .js-alert:focus-visible {
-      outline: var(--js-focus-ring);
+      outline: 2px solid var(--js-alert-focus-color);
       outline-offset: var(--js-focus-offset);
     }
 
@@ -206,6 +207,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
     /* Solid variant */
     .js-alert--solid {
       border-inline-start-width: 1px;
+      --js-alert-focus-color: currentColor;
     }
 
     .js-alert--solid.js-alert--info {
@@ -214,7 +216,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
       --js-alert-accent: var(--js-color-primary-hover);
       --js-alert-fg: var(--js-color-text-inverse);
       --js-alert-icon-fg: var(--js-color-text-inverse);
-      --js-alert-close-hover: rgba(255, 255, 255, 0.18);
+      --js-alert-close-hover: var(--js-color-hover-overlay-inverse);
     }
 
     .js-alert--solid.js-alert--success {
@@ -223,7 +225,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
       --js-alert-accent: var(--js-color-success-hover);
       --js-alert-fg: var(--js-color-text-inverse);
       --js-alert-icon-fg: var(--js-color-text-inverse);
-      --js-alert-close-hover: rgba(255, 255, 255, 0.18);
+      --js-alert-close-hover: var(--js-color-hover-overlay-inverse);
     }
 
     .js-alert--solid.js-alert--warning {
@@ -232,7 +234,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
       --js-alert-accent: var(--js-color-warning-border);
       --js-alert-fg: var(--js-color-warning-text);
       --js-alert-icon-fg: var(--js-color-warning-text);
-      --js-alert-close-hover: rgba(0, 0, 0, 0.1);
+      --js-alert-close-hover: var(--js-color-hover-overlay);
     }
 
     .js-alert--solid.js-alert--danger {
@@ -241,7 +243,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
       --js-alert-accent: var(--js-color-danger-hover);
       --js-alert-fg: var(--js-color-text-inverse);
       --js-alert-icon-fg: var(--js-color-text-inverse);
-      --js-alert-close-hover: rgba(255, 255, 255, 0.18);
+      --js-alert-close-hover: var(--js-color-hover-overlay-inverse);
     }
 
     /* Outline variant */
@@ -252,7 +254,8 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
     /* Dark theme (soft and outline) */
     .js-alert--dark.js-alert--soft,
     .js-alert--dark.js-alert--outline {
-      --js-alert-close-hover: rgba(255, 255, 255, 0.14);
+      --js-alert-close-hover: var(--js-color-hover-overlay-inverse);
+      --js-alert-focus-color: currentColor;
     }
 
     .js-alert--dark.js-alert--soft.js-alert--info {
@@ -387,7 +390,7 @@ const TYPE_ICONS: Record<JsAlertType, string> = {
     }
 
     .js-alert__close:focus-visible {
-      outline: var(--js-focus-ring);
+      outline: 2px solid var(--js-alert-focus-color);
       outline-offset: var(--js-focus-offset);
     }
 
@@ -444,8 +447,9 @@ export class JsAlert {
   protected shouldParse(section: string): boolean {
     const pm = this.parseMarkdown();
     if (typeof pm === "boolean") return pm;
-    const str = String(pm || "");
-    return str === "*" || str.includes(section);
+    if (Array.isArray(pm)) return pm.includes("*") || pm.includes(section);
+    const str = String(pm || "").trim();
+    return str === "*" || str.split(/[\s,]+/).includes(section);
   }
 
   dismissAlert(): void {

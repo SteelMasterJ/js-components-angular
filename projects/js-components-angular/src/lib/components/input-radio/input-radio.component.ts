@@ -149,7 +149,7 @@ import { JsMarkdown } from "../markdown/markdown.component";
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      min-height: 1.75rem;
+      min-height: var(--js-touch-min);
       font-size: var(--js-font-size-sm);
       font-weight: 500;
       cursor: pointer;
@@ -177,8 +177,8 @@ import { JsMarkdown } from "../markdown/markdown.component";
     /* Swatch / Dot radio style */
     .js-input-radio__native--dot {
       appearance: none;
-      width: 2.25rem;
-      height: 2.25rem;
+      width: var(--js-touch-min);
+      height: var(--js-touch-min);
       border-radius: 50%;
       border: 2px solid var(--js-color-border-strong);
       background-color: var(--js-color-surface);

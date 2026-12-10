@@ -120,9 +120,10 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
                     class="js-input__native js-input__select-trigger"
                     role="combobox"
                     aria-haspopup="listbox"
-                    [attr.aria-expanded]="dropdownOpen() ? 'true' : 'false'"
-                    [attr.aria-controls]="listboxId"
+                    [attr.aria-expanded]="isDropdownVisible() ? 'true' : 'false'"
+                    [attr.aria-controls]="isDropdownVisible() ? listboxId : null"
                     [attr.aria-activedescendant]="activeOptionId() || null"
+                    [attr.aria-required]="required() ? 'true' : null"
                     [attr.aria-invalid]="isInvalid() ? 'true' : null"
                     [attr.aria-describedby]="describedBy() || null"
                     [attr.aria-label]="ariaLabel() || null"
@@ -199,8 +200,8 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
                   [attr.data-test-id]="dataTestId() || null"
                   [attr.role]="hasAutocomplete() ? 'combobox' : null"
                   [attr.aria-autocomplete]="hasAutocomplete() ? 'list' : null"
-                  [attr.aria-expanded]="hasAutocomplete() ? (dropdownOpen() ? 'true' : 'false') : null"
-                  [attr.aria-controls]="hasAutocomplete() ? listboxId : null"
+                  [attr.aria-expanded]="hasAutocomplete() ? (isDropdownVisible() ? 'true' : 'false') : null"
+                  [attr.aria-controls]="hasAutocomplete() && isDropdownVisible() ? listboxId : null"
                   [attr.aria-activedescendant]="activeOptionId() || null"
                   [attr.aria-invalid]="isInvalid() ? 'true' : null"
                   [attr.aria-describedby]="describedBy() || null"
@@ -238,7 +239,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
             }
           </div>
 
-          @if (hasDropdown() && dropdownOpen() && dropdownItems().length) {
+          @if (isDropdownVisible()) {
             <div
               [id]="listboxId"
               #dropRef
@@ -266,7 +267,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
                   [class.js-input__option--active]="idx === activeOptionIndex()"
                   [class.js-input__option--selected]="isSelect() && isOptionSelected(item)"
                   [class.js-input__option--disabled]="!!item.disabled"
-                  (mousedown)="onOptionMousedown($event, item)"
+                  (mousedown)="onOptionMousedown($event)"
                   (click)="selectOption(item)"
                   (mouseenter)="onOptionHover(item, idx)"
                 >
@@ -314,10 +315,6 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
       min-width: 0;
       font-family: var(--js-font-family);
       color: var(--js-color-text);
-    }
-
-    .js-input__slot-projected:empty {
-      display: none;
     }
 
     .js-input--label-top {
@@ -411,7 +408,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
 
     .js-input__box:focus-within {
       border-color: var(--js-color-focus);
-      box-shadow: 0 0 0 2px rgba(0, 95, 204, 0.2);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--js-color-focus) 20%, transparent);
     }
 
     .js-input__control {
@@ -535,7 +532,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
     }
 
     .js-input--invalid .js-input__box:focus-within {
-      box-shadow: 0 0 0 2px rgba(197, 34, 31, 0.22);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--js-color-danger) 22%, transparent);
     }
 
     .js-input--invalid .js-input__action {
@@ -659,7 +656,7 @@ import { JsNavItemNotify } from "../nav-item/nav-item-notify.component";
       justify-content: space-between;
       gap: var(--js-space-2);
       width: 100%;
-      min-height: 2.25rem;
+      min-height: var(--js-touch-min);
       padding: 0.45rem 0.7rem;
       border: 0;
       border-radius: var(--js-radius-md);
@@ -896,12 +893,19 @@ export class JsInput implements ControlValueAccessor {
     return "";
   });
 
+  protected readonly isDropdownVisible = computed(
+    () =>
+      this.hasDropdown() &&
+      this.dropdownOpen() &&
+      this.dropdownItems().length > 0
+  );
+
   private readonly onDocumentClickBound = (e: MouseEvent) => this.onDocumentClick(e);
   private readonly updatePlacementBound = () => this.updatePlacement();
 
   constructor() {
     effect(() => {
-      const open = this.dropdownOpen();
+      const open = this.isDropdownVisible();
       if (open) {
         this.addListeners();
         queueMicrotask(() => this.updatePlacement());
@@ -909,6 +913,16 @@ export class JsInput implements ControlValueAccessor {
         this.removeListeners();
         this.activeOptionIndex.set(-1);
         this.dropOpenAbove.set(false);
+      }
+    });
+
+    effect(() => {
+      const drop = this.dropRef()?.nativeElement;
+      const idx = this.activeOptionIndex();
+      if (!drop || idx < 0) return;
+      const opt = drop.querySelector(`#${this.optionId(idx)}`);
+      if (opt && typeof opt.scrollIntoView === "function") {
+        opt.scrollIntoView({ block: "nearest" });
       }
     });
 
@@ -1158,9 +1172,8 @@ export class JsInput implements ControlValueAccessor {
     }
   }
 
-  protected onOptionMousedown(event: MouseEvent, item: JsInputOption): void {
+  protected onOptionMousedown(event: MouseEvent): void {
     event.preventDefault();
-    this.selectOption(item);
   }
 
   protected onOptionHover(item: JsInputOption, idx: number): void {

@@ -155,7 +155,7 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
         } @else if (buttons().length) {
           <div class="js-title-bar__actions">
             <js-panel-nav
-              ariaLabel="Page actions"
+              [ariaLabel]="actionsAriaLabel()"
               [size]="buttonSize()"
               [items]="buttons()"
               layout="rows"
@@ -188,7 +188,7 @@ import { JsPanelNav } from "../panel-nav/panel-nav.component";
           @if (bannerButtons().length) {
             <js-panel-nav
               class="js-title-bar__banner-buttons"
-              ariaLabel="Banner actions"
+              [ariaLabel]="bannerActionsAriaLabel()"
               [items]="bannerButtons()"
               layout="rows"
               size="sm"
@@ -441,6 +441,7 @@ export class JsTitleBar {
   readonly bannerBackground = input<string>("");
   readonly bannerBackgroundDark = input<boolean>(false);
   readonly bannerIcon = input<string>("");
+  readonly actionsLabel = input<string>("");
   readonly buttonSize = input<JsCompactSize>("md");
   readonly parseMarkdown = input<JsParseMarkdown>("");
   readonly crumbs = input<JsTitleBarCrumb[]>([]);
@@ -456,6 +457,20 @@ export class JsTitleBar {
 
   protected readonly slotMap = computed(() => buildSlotMap(this.slots()));
   protected readonly resolvedTitle = computed(() => this.title() || this.label());
+  private readonly plainTitle = computed(() =>
+    String(this.resolvedTitle() || "")
+      .replace(/[*_`~#>\[\]()]/g, "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+  protected readonly actionsAriaLabel = computed(
+    () =>
+      this.actionsLabel() ||
+      (this.plainTitle() ? `${this.plainTitle()} actions` : "Page actions"),
+  );
+  protected readonly bannerActionsAriaLabel = computed(() =>
+    this.plainTitle() ? `${this.plainTitle()} banner actions` : "Banner actions",
+  );
   protected readonly resolvedSubTitle = computed(
     () => this.subTitle() || this.subLabel()
   );

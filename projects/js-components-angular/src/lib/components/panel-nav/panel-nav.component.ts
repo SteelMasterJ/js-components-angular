@@ -85,7 +85,7 @@ const DEFAULT_SEARCHABLE_PROPERTIES: string[] = [
           }
 
           @if (showSearch()) {
-            <div class="js-panel-nav__search" role="search">
+            <div class="js-panel-nav__search" role="search" [attr.aria-label]="searchLandmarkLabel()">
               @if (searchOpen()) {
                 <div class="js-panel-nav__search-box">
                   <js-icon name="search" class="js-panel-nav__search-icon" />
@@ -559,6 +559,9 @@ export class JsPanelNav {
   readonly searchableProperties = input<string[]>(DEFAULT_SEARCHABLE_PROPERTIES);
   readonly columns = input<string>("all");
   readonly itemUnits = input<string>("items");
+  protected readonly searchLandmarkLabel = computed(
+    () => `Search ${this.itemUnits()} in ${this.ariaLabel()}`
+  );
   readonly items = input<JsNavItemData[]>([]);
   readonly itemsLimit = input<number | null>(null);
   readonly loadAllLabel = input<string>("Load All");

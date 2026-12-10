@@ -105,13 +105,13 @@ import { demoHeroBg, demoThumb } from "../../data/demo-assets";
           <div js-sub-actions class="pg-row" style="padding: 0.35rem 0;">
             <js-nav-item
               size="xs"
-              theme="light-text"
+              theme="dark-text"
               [item]="{ label: 'Filter', icon: 'search', button: 'button' }"
               (itemClick)="onAction($event)"
             />
             <js-nav-item
               size="xs"
-              theme="light-text"
+              theme="dark-text"
               [item]="{ label: 'Alerts', icon: 'bell', button: 'button' }"
               (itemClick)="onAction($event)"
             />
